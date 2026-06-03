@@ -1,0 +1,198 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<VarioPortConfiguration xmlns="http://schemas.ergoneers.com/2011/VarioPortConfiguration">
+
+  <ChannelConfigurations>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>1</ChannelNumber>
+      <Divisor>10000</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1770</Multiplicator>
+      <Name>ECG</Name>
+      <Offset>33770</Offset>
+      <RangeEnd>2000</RangeEnd>
+      <RangeStart>-2000</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>μV</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>2</ChannelNumber>
+      <Divisor>645</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>GSR</Name>
+      <Offset>32970</Offset>
+      <RangeEnd>50</RangeEnd>
+      <RangeStart>0</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>μS</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>3</ChannelNumber>
+      <Divisor>10000</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>305</Multiplicator>
+      <Name>EMG</Name>
+      <Offset>32970</Offset>
+      <RangeEnd>400</RangeEnd>
+      <RangeStart>-400</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>μV</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>4</ChannelNumber>
+      <Divisor>1</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>RESP</Name>
+      <Offset>32768</Offset>
+      <RangeEnd>32000</RangeEnd>
+      <RangeStart>-32000</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>Bit</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>5</ChannelNumber>
+      <Divisor>10000</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>25</Multiplicator>
+      <Name>TEMP</Name>
+      <Offset>12050</Offset>
+      <RangeEnd>40</RangeEnd>
+      <RangeStart>10</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>°C</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>6</ChannelNumber>
+      <Divisor>1</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>FPULSE</Name>
+      <Offset>32768</Offset>
+      <RangeEnd>32000</RangeEnd>
+      <RangeStart>-32000</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>Bit</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>7</ChannelNumber>
+      <Divisor>7500</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>ACC-X</Name>
+      <Offset>32950</Offset>
+      <RangeEnd>2</RangeEnd>
+      <RangeStart>-2</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>g</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>8</ChannelNumber>
+      <Divisor>7650</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>ACC-Y</Name>
+      <Offset>33170</Offset>
+      <RangeEnd>2</RangeEnd>
+      <RangeStart>-2</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>g</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>9</ChannelNumber>
+      <Divisor>7400</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>ACC-Z</Name>
+      <Offset>34570</Offset>
+      <RangeEnd>2</RangeEnd>
+      <RangeStart>-2</RangeStart>
+      <StringFormat>N2</StringFormat>
+      <Unit>g</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>20</ChannelNumber>
+      <Divisor>1</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>HR</Name>
+      <Offset>0</Offset>
+      <RangeEnd>200</RangeEnd>
+      <RangeStart>0</RangeStart>
+      <StringFormat>N0</StringFormat>
+      <Unit>bpm</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>71</ChannelNumber>
+      <Divisor>1</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>COUNT</Name>
+      <Offset>0</Offset>
+      <RangeEnd>65000</RangeEnd>
+      <RangeStart>0</RangeStart>
+      <StringFormat>00000</StringFormat>
+      <Unit>Bit</Unit>
+    </VarioPortChannelConfiguration>
+
+    <VarioPortChannelConfiguration>
+      <ChannelNumber>80</ChannelNumber>
+      <Divisor>1</Divisor>
+      <HistoryLength>PT7S</HistoryLength>
+      <Multiplicator>1</Multiplicator>
+      <Name>SYNC</Name>
+      <Offset>0</Offset>
+      <RangeEnd>50000</RangeEnd>
+      <RangeStart>40000</RangeStart>
+      <StringFormat>00000</StringFormat>
+      <Unit>Bit</Unit>
+    </VarioPortChannelConfiguration>
+  </ChannelConfigurations>
+
+  <ChannelsToPreview>
+    <Channel>1</Channel>
+    <Channel>2</Channel>
+    <Channel>3</Channel>
+    <Channel>4</Channel>
+    <Channel>5</Channel>
+    <Channel>6</Channel>
+    <Channel>7</Channel>
+    <Channel>8</Channel>
+    <Channel>9</Channel>
+    <Channel>20</Channel>
+  </ChannelsToPreview>
+
+  <ChannelsToRecord>
+    <Channel>1</Channel>
+    <Channel>2</Channel>
+    <Channel>3</Channel>
+    <Channel>4</Channel>
+    <Channel>5</Channel>
+    <Channel>6</Channel>
+    <Channel>7</Channel>
+    <Channel>8</Channel>
+    <Channel>9</Channel>
+    <Channel>20</Channel>
+  </ChannelsToRecord>
+
+  <CounterChannel>71</CounterChannel>
+  <CounterChannelFrequency>256</CounterChannelFrequency>
+  <DefinitionFileName>2284-15171.def</DefinitionFileName>
+  <LiveViewSampleInterval>PT0.01S</LiveViewSampleInterval>
+  <LiveViewUpdateInterval>PT0.04S</LiveViewUpdateInterval>
+  <OnlineSamplingRate>512</OnlineSamplingRate>
+  <SyncChannel>80</SyncChannel>
+  <SyncPattern>43690</SyncPattern>
+
+</VarioPortConfiguration>
