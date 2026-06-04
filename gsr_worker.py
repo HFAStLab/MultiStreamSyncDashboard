@@ -265,18 +265,26 @@ def _unregister_serial(port: str, ser: Optional[serial.Serial] = None):
             _port_handles.pop(port, None)
 
 
-def extract_gsr_raw(packet: bytes):
-    """Return raw ADC/count for C02 from one packet."""
+def extract_gsr_raw(packet: bytes) -> Optional[int]:
+    """Raw C02 from packet bytes (big-endian, same as VarioportFrameParser)."""
     if len(packet) < CHANNEL_BYTES:
         return None
-    data = np.frombuffer(packet[:CHANNEL_BYTES], dtype="<u2")
-    if len(data) <= GSR_CHANNEL_INDEX:
+    channels = np.frombuffer(packet[:CHANNEL_BYTES], dtype=">u2")
+    if len(channels) <= GSR_CHANNEL_INDEX:
         return None
-    return int(data[GSR_CHANNEL_INDEX])
+    return int(channels[GSR_CHANNEL_INDEX])
 
 
 def convert_gsr(raw: int) -> float:
-    return ((raw - GSR_OFFSET) / GSR_DIVISOR) * GSR_MULTIPLICATOR
+    """Scale raw C02 to µS per 2284-15171.vpcf; clamp to device range 0–50 µS."""
+    value = ((raw - GSR_OFFSET) / GSR_DIVISOR) * GSR_MULTIPLICATOR
+    return float(max(0.0, min(value, 50.0)))
+
+
+def gsr_from_channels(channels: np.ndarray) -> Optional[float]:
+    if channels is None or len(channels) <= GSR_CHANNEL_INDEX:
+        return None
+    return convert_gsr(int(channels[GSR_CHANNEL_INDEX]))
 
 
 def create_gsr_outlet():
@@ -345,12 +353,11 @@ class GSRWorker(QObject):
         release_serial_port(self._port, self._baud)
 
     def _emit_frame(self, outlet: StreamOutlet, frame: dict):
-        raw = extract_gsr_raw(frame["frame"])
-        if raw is None:
+        gsr = gsr_from_channels(frame.get("channels"))
+        if gsr is None:
             return
-        gsr = convert_gsr(raw)
         ts = time.time()
-        outlet.push_sample([float(gsr)])
+        outlet.push_sample([gsr])
         self.gsrSig.emit(ts, gsr)
 
     def _loop(self):

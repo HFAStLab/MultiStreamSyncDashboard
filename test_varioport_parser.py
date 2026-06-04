@@ -13,7 +13,7 @@ from gsr_worker import (
 
 
 def make_frame(channels, counter):
-    payload = struct.pack("<9H", *channels)
+    payload = struct.pack(">9H", *channels)
     return payload + b"\xff\xff" + counter.to_bytes(2, "big") + b"\x00\x00\r"
 
 

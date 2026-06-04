@@ -1,199 +1,51 @@
-# import sys, collections, socket, threading, struct
-# from PyQt5 import QtWidgets, QtGui, QtCore
-# import pyqtgraph as pg
-# import cv2
-# from lsl_worker import LSLWorker
+import os
+import sys
+import collections
+import threading
+import platform
+import time
 
-# class Dashboard(QtWidgets.QMainWindow):
-#     def __init__(self):
-#         super().__init__()
-#         self.setWindowTitle("Real Time Monitoring Dashboard")
-#         self.setStyleSheet("background-color: #1e1e2f; color: white;")
-#         self.resize(1400, 800)
+# Reduce OpenCV stderr noise when no camera is present
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 
-#         pg.setConfigOptions(antialias=True)
-
-#         central_widget = QtWidgets.QWidget()
-#         self.setCentralWidget(central_widget)
-#         grid = QtWidgets.QGridLayout(central_widget)
-#         grid.setContentsMargins(10, 10, 10, 10)
-#         grid.setSpacing(2)
-
-#         # -------------------- WIDGETS ------------------------
-#         self.gaze_plot = pg.PlotWidget(title="EYE TRACKING")
-#         self._setup_plot(self.gaze_plot)
-#         self.gaze_curve = self.gaze_plot.plot(pen=pg.mkPen('#fdd835', width=1.5), name="gx vs gy")
-
-#         self.bpm_plot = pg.PlotWidget(title="BPM")
-#         self._setup_plot(self.bpm_plot)
-#         self.bpm_curve = self.bpm_plot.plot(pen=pg.mkPen('#00bcd4', width=1.5))
-
-#         self.frame_label = QtWidgets.QLabel("FRAME 000")
-#         self.frame_label.setAlignment(QtCore.Qt.AlignCenter)
-#         self.frame_label.setFont(QtGui.QFont("Arial", 24, QtGui.QFont.Bold))
-#         self.frame_label.setStyleSheet("color: white; background-color: #1e1e2f;")
-
-#         self.cam_label = QtWidgets.QLabel()
-#         self.cam_label.setMinimumSize(400, 300)
-#         self.cam_label.setAlignment(QtCore.Qt.AlignCenter)
-#         self.cam_label.setStyleSheet("background-color: black; border: 2px solid #333;")
-
-#         self.event_table = QtWidgets.QTableWidget()
-#         self.event_table.setColumnCount(2)
-#         self.event_table.setHorizontalHeaderLabels(["Time", "Event"])
-#         self.event_table.verticalHeader().setVisible(False)
-#         self.event_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
-#         self.event_table.setSelectionMode(QtWidgets.QAbstractItemView.NoSelection)
-#         self.event_table.setShowGrid(True)
-#         self.event_table.setStyleSheet("""
-#             QTableWidget {
-#                 background-color: #1e1e2f;
-#                 color: #b0bec5;
-#                 gridline-color: #3e4a5a;
-#                 font: 10pt 'Courier';
-#                 border: none;
-#             }
-#             QHeaderView::section {
-#                 background-color: #263238;
-#                 color: white;
-#                 padding: 4px;
-#                 border: none;
-#             }
-#             QTableWidget::item {
-#                 selection-background-color: #1e1e2f;
-#                 selection-color: #b0bec5;
-#             }
-#         """)
-#         self.event_table.horizontalHeader().setStretchLastSection(True)
-#         self.event_table.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignLeft)
-
-#         # -------------------- LAYOUTS ------------------------
-#         plot_layout = QtWidgets.QVBoxLayout()
-#         plot_layout.addWidget(self.gaze_plot)
-#         plot_layout.addWidget(self.bpm_plot)
-
-#         camera_layout = QtWidgets.QVBoxLayout()
-#         camera_layout.addWidget(self.frame_label)
-#         camera_layout.addWidget(self.cam_label, stretch=3)
-#         camera_layout.addWidget(self.event_table, stretch=2)
-
-#         grid.addLayout(plot_layout, 0, 0)
-#         grid.addLayout(camera_layout, 0, 1)
-#         grid.setColumnStretch(0, 3)
-#         grid.setColumnStretch(1, 2)
-
-#         # -------------------- BUFFERS ------------------------
-#         self.gaze_buffer = collections.deque(maxlen=1000)
-#         self.bpm_buffer = collections.deque(maxlen=1000)
-
-#         # -------------------- LSL ----------------------------
-#         self.lsl = LSLWorker()
-#         self.lsl.gazeSig.connect(self.on_gaze)
-#         self.lsl.hrSig.connect(self.on_hr)
-#         self.lsl.start()
-
-#         # ------------------ FRAME UDP THREAD -----------------
-#         threading.Thread(target=self._listen_for_frame_udp, daemon=True).start()
-
-#         # -------------------- CAMERA -------------------------
-#         self.cam = cv2.VideoCapture(0)
-
-#         # -------------------- TIMER --------------------------
-#         self.timer = QtCore.QTimer()
-#         self.timer.timeout.connect(self.update_dashboard)
-#         self.timer.start(10)
-
-#     def _setup_plot(self, plot):
-#         plot.setBackground('#1e1e2f')
-#         plot.showGrid(x=True, y=True, alpha=0.2)
-#         plot.getAxis('left').setPen(pg.mkPen('#ffffff'))
-#         plot.getAxis('bottom').setPen(pg.mkPen('#ffffff'))
-#         plot.addLegend()
-
-#     def on_gaze(self, ts, gx, gy):
-#         self.gaze_buffer.append((gx, gy))
-#         self.insert_event_row(ts, "Gaze: gx vs gy")
-
-#     def on_hr(self, ts, bpm):
-#         self.bpm_buffer.append((ts, bpm))
-#         self.insert_event_row(ts, "Heart rate")
-
-#     def update_dashboard(self):
-#         if self.gaze_buffer:
-#             self.gaze_curve.setData([g[0] for g in self.gaze_buffer], [g[1] for g in self.gaze_buffer])
-#         if self.bpm_buffer:
-#             self.bpm_curve.setData(list(range(len(self.bpm_buffer))), [b[1] for b in self.bpm_buffer])
-#         ret, frame = self.cam.read()
-#         if ret:
-#             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-#             img = QtGui.QImage(frame.data, frame.shape[1], frame.shape[0],
-#                                frame.strides[0], QtGui.QImage.Format_RGB888)
-#             self.cam_label.setPixmap(QtGui.QPixmap.fromImage(img).scaled(
-#                 self.cam_label.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
-
-#     def insert_event_row(self, timestamp, message):
-#         time_str = QtCore.QDateTime.currentDateTime().toString("HH:mm:ss")
-#         self.event_table.insertRow(0)
-#         self.event_table.setItem(0, 0, QtWidgets.QTableWidgetItem(time_str))
-#         self.event_table.setItem(0, 1, QtWidgets.QTableWidgetItem(message))
-#         if self.event_table.rowCount() > 100:
-#             self.event_table.removeRow(100)
-
-#     def _listen_for_frame_udp(self):
-#         UDP_IP = "192.168.20.45"
-#         UDP_PORT = 1230
-#         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-#         sock.bind((UDP_IP, UDP_PORT))
-#         print(f"[D-LAB] Listening on {UDP_IP}:{UDP_PORT}...")
-
-#         while True:
-#             try:
-#                 data, _ = sock.recvfrom(1024)
-#                 if len(data) >= 4:
-#                     frame_num = struct.unpack('<I', data[:4])[0]
-#                     print(f"[D-LAB FRAME] {frame_num}")
-#                     QtCore.QMetaObject.invokeMethod(
-#                         self.frame_label,
-#                         "setText",
-#                         QtCore.Qt.QueuedConnection,
-#                         QtCore.Q_ARG(str, f"FRAME {frame_num:03}")
-#                     )
-#             except Exception as e:
-#                 print(f"[D-LAB ERROR] {e}")
-
-#     def closeEvent(self, event):
-#         self.lsl.stop()
-#         self.cam.release()
-#         event.accept()
-
-# if __name__ == '__main__':
-#     app = QtWidgets.QApplication(sys.argv)
-#     dash = Dashboard()
-#     dash.show()
-#     sys.exit(app.exec_())
-
-##--------------------------------------------------------------------------------------
-import os, csv 
-from csv_logger import CSVLogger
-
-import sys, collections, socket, threading, struct
-from PyQt5 import QtWidgets, QtGui, QtCore
-import pyqtgraph as pg
 import cv2
+import pyqtgraph as pg
+from PyQt5 import QtWidgets, QtGui, QtCore
+from csv_logger import CSVLogger, format_wall_time, lsl_to_wall_time
+from gsr_worker import GSRWorker
 from lsl_worker import LSLWorker
+from minisim_relay import DEFAULT_BIND_IP, DEFAULT_PORT, MiniSimRelay
+
+# miniSim UDP bind on DLab PC (see minisim_relay.py)
+UDP_IP = DEFAULT_BIND_IP
+UDP_PORT = DEFAULT_PORT
+
+# USB webcam on DLab PC: None = off (no USB camera; Neon gaze uses phone + LSL, left plot).
+CAMERA_INDEX = None
+
+# Neon Companion IP (shown in Companion app). Must match neon_control.DEFAULT_NEON_IP.
+NEON_IP = "100.70.203.149"
+NEON_RECORDING = True
 
 class Dashboard(QtWidgets.QMainWindow):
     frameUpdateSig = QtCore.pyqtSignal(str)
+    frameRecordSig = QtCore.pyqtSignal(int, float)  # frame_num, timestamp
+    neonNoticeSig = QtCore.pyqtSignal(str, str)  # title, message
 
     def __init__(self):
         super().__init__()
 
         self.recording = False
         self.logger = None
+        self.current_frame = None
+        self.current_gsr = None
+        self._neon = None
+        self._neon_tag = ""
+        self._neon_lock = threading.Lock()
 
         self.setWindowTitle("Real Time Monitoring Dashboard")
         self.setStyleSheet("background-color: #1e1e2f; color: white;")
-        self.resize(1400, 800)
+        self.resize(1400, 900)
 
         pg.setConfigOptions(antialias=True)
 
@@ -207,31 +59,46 @@ class Dashboard(QtWidgets.QMainWindow):
         self._setup_plot(self.gaze_plot)
         self.gaze_curve = pg.PlotDataItem(
             pen=None,
-            symbol='o',
+            symbol="o",
             symbolSize=4,
             symbolPen=None,
-            symbolBrush=pg.mkBrush("#fdd835")  # yellow
+            symbolBrush=pg.mkBrush("#fdd835"),
         )
         self.gaze_plot.addItem(self.gaze_curve)
-
-        # If you want a legend, add this after:
         self.gaze_plot.addLegend()
-    
 
-        self.bpm_plot = pg.PlotWidget(title="BPM")
-        self._setup_plot(self.bpm_plot)
-        self.bpm_curve = self.bpm_plot.plot(pen=pg.mkPen('#00bcd4', width=1.5))
+        self.ecg_plot = pg.PlotWidget(title="ECG")
+        self._setup_plot(self.ecg_plot)
+        self.ecg_curve = self.ecg_plot.plot(pen=pg.mkPen("#00bcd4", width=1.5))
+
+        self.gsr_plot = pg.PlotWidget(title="GSR (µS)")
+        self._setup_plot(self.gsr_plot)
+        self.gsr_curve = self.gsr_plot.plot(pen=pg.mkPen("#66bb6a", width=1.5))
+        self.gsr_plot.setYRange(0, 50, padding=0.05)
 
         self.frame_label = QtWidgets.QLabel("FRAME 000")
         self.frame_label.setAlignment(QtCore.Qt.AlignCenter)
         self.frame_label.setFont(QtGui.QFont("Arial", 24, QtGui.QFont.Bold))
         self.frame_label.setStyleSheet("color: white; background-color: #1e1e2f;")
 
-        self.cam_label = QtWidgets.QLabel()
-        self.cam_label.setMinimumSize(400, 300)
-        self.cam_label.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
-        self.cam_label.setAlignment(QtCore.Qt.AlignCenter)
-        self.cam_label.setStyleSheet("background-color: black; border: 2px solid #333;")
+        self.status_label = QtWidgets.QLabel()
+        self.status_label.setMinimumSize(400, 300)
+        self.status_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
+        self.status_label.setAlignment(QtCore.Qt.AlignCenter)
+        self.status_label.setWordWrap(True)
+        self.status_label.setText(
+            "Neon eye tracking\n\n"
+            "Gaze (gx, gy) is shown in EYE TRACKING (left).\n"
+            "Scene video stays on the Neon phone."
+        )
+        self.status_label.setStyleSheet(
+            "background-color: #1e1e2f; color: #b0bec5; border: 2px solid #333;"
+            "font: 11pt 'Segoe UI'; padding: 16px;"
+        )
+
+        self.cam = None  # optional USB webcam only
 
         self.event_table = QtWidgets.QTableWidget()
         self.event_table.setColumnCount(2)
@@ -264,11 +131,12 @@ class Dashboard(QtWidgets.QMainWindow):
 
         plot_layout = QtWidgets.QVBoxLayout()
         plot_layout.addWidget(self.gaze_plot)
-        plot_layout.addWidget(self.bpm_plot)
+        plot_layout.addWidget(self.ecg_plot)
+        plot_layout.addWidget(self.gsr_plot)
 
         camera_layout = QtWidgets.QVBoxLayout()
         camera_layout.addWidget(self.frame_label)
-        camera_layout.addWidget(self.cam_label, stretch=3)
+        camera_layout.addWidget(self.status_label, stretch=3)
         camera_layout.addWidget(self.event_table, stretch=2)
 
         grid.addLayout(plot_layout, 0, 0)
@@ -277,123 +145,258 @@ class Dashboard(QtWidgets.QMainWindow):
         grid.setColumnStretch(1, 2)
 
         self.gaze_buffer = collections.deque(maxlen=1000)
-        self.bpm_buffer = collections.deque(maxlen=1000)
+        self.ecg_buffer = collections.deque(maxlen=1000)
+        self.gsr_buffer = collections.deque(maxlen=2000)
+
+        self.minisim = MiniSimRelay(bind_ip=UDP_IP, bind_port=UDP_PORT)
+        self.minisim.frameSig.connect(self._on_minisim_frame)
 
         self.lsl = LSLWorker()
         self.lsl.gazeSig.connect(self.on_gaze)
         self.lsl.hrSig.connect(self.on_hr)
         self.lsl.start()
 
-        self.frameUpdateSig.connect(self._set_frame_label)
-        threading.Thread(target=self._listen_for_frame, daemon=True).start()
+        self.gsr = GSRWorker()
+        self.gsr.gsrSig.connect(self.on_gsr)
+        self.gsr.statusSig.connect(self._on_gsr_status)
+        self.gsr.start()
 
-        self.cam = cv2.VideoCapture(0)
+        self.frameUpdateSig.connect(self._set_frame_label)
+        self.frameRecordSig.connect(self.on_frame)
+        self.neonNoticeSig.connect(self._on_neon_notice)
+        self.minisim.start()
+
+        if CAMERA_INDEX is not None:
+            self.cam = self._open_camera()
+        else:
+            print("[camera] USB webcam off — Neon gaze via LSL (left plot)")
+
+        if CAMERA_INDEX is not None and self.cam is not None:
+            self.status_label.hide()
+            self.cam_label = QtWidgets.QLabel()
+            self.cam_label.setMinimumSize(400, 300)
+            self.cam_label.setAlignment(QtCore.Qt.AlignCenter)
+            self.cam_label.setStyleSheet("background-color: black; border: 2px solid #333;")
+            camera_layout.insertWidget(1, self.cam_label, stretch=3)
+        elif CAMERA_INDEX is not None:
+            print("[camera] USB webcam not found; using Neon gaze panel only")
 
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update_dashboard)
         self.timer.start(10)
 
-        # — recording button bar —
-        # btn_layout = QtWidgets.QHBoxLayout()
-        # self.start_btn = QtWidgets.QPushButton("Start Recording")
-        # self.stop_btn  = QtWidgets.QPushButton("Stop Recording")
-        # self.stop_btn.setEnabled(False)
-        # self.start_btn.clicked.connect(self.start_recording)
-        # self.stop_btn.clicked.connect(self.stop_recording)
-        # btn_layout.addWidget(self.start_btn)
-        # btn_layout.addWidget(self.stop_btn)
-        # — recording button bar —
         btn_layout = QtWidgets.QHBoxLayout()
-
         self.start_btn = QtWidgets.QPushButton("Start Recording")
-        self.stop_btn  = QtWidgets.QPushButton("Stop Recording")
+        self.stop_btn = QtWidgets.QPushButton("Stop Recording")
         self.stop_btn.setEnabled(False)
 
-        # 🔥 STYLING HERE
         button_style = """
         QPushButton {
-            background-color: #b71c1c;  /* light red */
+            background-color: #b71c1c;
             color: #ffffff;
             font: 10pt 'Segoe UI';
             padding: 8px 16px;
             border: 1px solid #d32f2f;
             border-radius: 6px;
         }
-        QPushButton:hover {
-            background-color: #c62828;
-        }
-        QPushButton:pressed {
-            background-color: #8e0000;  /* deep red */
-        }
+        QPushButton:hover { background-color: #c62828; }
+        QPushButton:pressed { background-color: #8e0000; }
         QPushButton:disabled {
             background-color: #2a2a2a;
             color: #777777;
             border: 1px solid #444;
         }
         """
-
         self.start_btn.setStyleSheet(button_style)
         self.stop_btn.setStyleSheet(button_style)
-
-        # 🔗 Connections
         self.start_btn.clicked.connect(self.start_recording)
         self.stop_btn.clicked.connect(self.stop_recording)
-
         btn_layout.addWidget(self.start_btn)
         btn_layout.addWidget(self.stop_btn)
-
-        # place under row 0, span both columns
         grid.addLayout(btn_layout, 1, 0, 1, 2)
 
+    def _open_camera(self):
+        """Open webcam if available; return None otherwise (other streams still work)."""
+        if CAMERA_INDEX is None:
+            print("[camera] Disabled (CAMERA_INDEX = None)")
+            return None
 
+        indices = [CAMERA_INDEX] if isinstance(CAMERA_INDEX, int) else [0, 1]
+        system = platform.system()
+        if system == "Darwin":
+            backends = [cv2.CAP_AVFOUNDATION, cv2.CAP_ANY]
+        elif system == "Windows":
+            backends = [cv2.CAP_DSHOW, cv2.CAP_ANY]
+        else:
+            backends = [cv2.CAP_V4L2, cv2.CAP_ANY]
 
+        for idx in indices:
+            for backend in backends:
+                cap = cv2.VideoCapture(idx, backend)
+                if not cap.isOpened():
+                    cap.release()
+                    continue
+                ok, _ = cap.read()
+                if ok:
+                    print(f"[camera] Opened device index {idx}")
+                    return cap
+                cap.release()
+
+        print("[camera] No webcam found — gaze/HR/GSR/miniSim are unaffected")
+        return None
+
+    def _on_minisim_frame(self, frame_num: int, ts: float):
+        self.current_frame = int(frame_num)
+        self.frameUpdateSig.emit(f"FRAME {frame_num:03}")
+        self.frameRecordSig.emit(int(frame_num), ts)
 
     def start_recording(self):
-        # Ask once at start
-        participant, ok1 = QtWidgets.QInputDialog.getText(self, "Participant", "ID (e.g., P001):")
-        if not ok1: return
-        session, ok2 = QtWidgets.QInputDialog.getText(self, "Session", "Session (e.g., S001):")
-        if not ok2: return
-        drive, ok3 = QtWidgets.QInputDialog.getText(self, "Drive/Block", "Drive/Block (optional):")
-        if not ok3: drive = ""
+        participant, ok1 = QtWidgets.QInputDialog.getText(
+            self, "Participant", "ID (e.g., P001):"
+        )
+        if not ok1:
+            return
+        session, ok2 = QtWidgets.QInputDialog.getText(
+            self, "Session", "Session (e.g., S001):"
+        )
+        if not ok2:
+            return
+        drive, ok3 = QtWidgets.QInputDialog.getText(
+            self, "Drive/Block", "Drive/Block (optional):"
+        )
+        if not ok3:
+            drive = ""
+
+        participant = participant.strip()
+        session = session.strip()
+        drive = drive.strip()
+        parts = [p for p in (participant, session, drive) if p]
+        self._neon_tag = "_".join(parts) if parts else "session"
 
         self.logger = CSVLogger(
             output_dir="records",
             prefix="multistream",
-            participant=participant.strip(),
-            session=session.strip(),
-            drive=drive.strip()
+            participant=participant,
+            session=session,
+            drive=drive,
         )
         self.recording = True
         self.start_btn.setEnabled(False)
         self.stop_btn.setEnabled(True)
+        print(f"[CSV] Recording → {self.logger.filepath}")
 
- 
+        if NEON_RECORDING:
+            threading.Thread(
+                target=self._neon_start_session,
+                args=(self._neon_tag,),
+                daemon=True,
+            ).start()
+
     def stop_recording(self):
         self.recording = False
         if self.logger:
+            print(f"[CSV] Saved → {self.logger.filepath}")
             self.logger.close()
+            self.logger = None
         self.start_btn.setEnabled(True)
         self.stop_btn.setEnabled(False)
 
+        if NEON_RECORDING and self._neon_tag:
+            tag = self._neon_tag
+            threading.Thread(
+                target=self._neon_stop_session,
+                args=(tag,),
+                daemon=True,
+            ).start()
+            self._neon_tag = ""
 
+    def _on_neon_notice(self, title: str, message: str):
+        QtWidgets.QMessageBox.warning(self, title, message)
 
+    def _neon_event_to_csv(self, _phone_event_name: str) -> None:
+        """One CSV row per Neon send_event (Event column = Neon Sync)."""
+        if not self.recording or not self.logger:
+            return
+        self.logger.log_neon_sync(time.time())
 
+    def _neon_start_session(self, tag: str):
+        try:
+            from neon_control import DEFAULT_NEON_IP, NeonRecorder
+
+            ip = (NEON_IP or DEFAULT_NEON_IP or "").strip()
+            recorder = NeonRecorder.connect(
+                ip=ip, on_event_sent=self._neon_event_to_csv
+            )
+            with self._neon_lock:
+                self._neon = recorder
+            recorder.start_recording(start_event=f"sync_{tag}", warmup_sec=0)
+            print(f"[Neon] Session started; event sync_{tag}")
+        except Exception as e:
+            with self._neon_lock:
+                self._neon = None
+            print(f"[!!] Neon start failed: {e}")
+            self.neonNoticeSig.emit(
+                "Neon recording",
+                f"Phone recording did not start (CSV still recording).\n\n{e}",
+            )
+
+    def _neon_stop_session(self, tag: str):
+        try:
+            with self._neon_lock:
+                recorder = self._neon
+                self._neon = None
+            if recorder is None:
+                return
+            recorder.stop_recording(end_event=f"sync_{tag}_end", save=True)
+            recorder.close()
+            print(f"[Neon] Session saved; event sync_{tag}_end")
+        except Exception as e:
+            print(f"[!!] Neon stop failed: {e}")
+            self.neonNoticeSig.emit("Neon recording", f"Could not stop/save on phone.\n\n{e}")
 
     def _setup_plot(self, plot):
-        plot.setBackground('#1e1e2f')
+        plot.setBackground("#1e1e2f")
         plot.showGrid(x=True, y=True, alpha=0.2)
-        plot.getAxis('left').setPen(pg.mkPen('#ffffff'))
-        plot.getAxis('bottom').setPen(pg.mkPen('#ffffff'))
+        plot.getAxis("left").setPen(pg.mkPen("#ffffff"))
+        plot.getAxis("bottom").setPen(pg.mkPen("#ffffff"))
         plot.addLegend()
 
     def on_gaze(self, ts, gx, gy):
         self.gaze_buffer.append((gx, gy))
         self.insert_event_row(ts, "Gaze: gx vs gy")
+        # Neon Companion LSL timestamps are often not PC wall clock — use receive time
+        self._log_stream("gaze", ts=time.time(), gx=gx, gy=gy)
+        if self.status_label.isVisible():
+            self.status_label.setText(
+                "Neon eye tracking (LSL)\n\n"
+                f"Latest gaze\n  gx = {gx:.1f}\n  gy = {gy:.1f}\n\n"
+                "Scatter plot: EYE TRACKING (left).\n"
+                "Scene video is on the Neon phone."
+            )
 
-    def on_hr(self, ts, bpm):
-        self.bpm_buffer.append((ts, bpm))
+    def on_hr(self, ts, ecg):
+        self.ecg_buffer.append((ts, ecg))
         self.insert_event_row(ts, "Heart rate")
+        self._log_stream("ecg", ts=ts, from_lsl=True, ecg=ecg)
+
+    def on_gsr(self, ts, value):
+        self.gsr_buffer.append((ts, value))
+        self.current_gsr = value
+        self._log_stream("gsr", ts=ts, gsr=value)
+
+    def on_frame(self, frame_num, ts):
+        self.current_frame = int(frame_num)
+        self._log_stream("FrameNum", ts=ts, frame=frame_num)
+
+    def _on_gsr_status(self, message):
+        if "connected" in message.lower():
+            return
+        if self.status_label.isVisible():
+            self.status_label.setText(
+                f"{message}\n\n"
+                "Fix: Task Manager → end all python.exe, wait 5s, "
+                "replug Varioport USB, run only one dashboard."
+            )
 
     def update_dashboard(self):
         if self.gaze_buffer:
@@ -402,70 +405,90 @@ class Dashboard(QtWidgets.QMainWindow):
             self.gaze_curve.setData(x, y)
             self.gaze_plot.enableAutoRange()
 
-        if self.bpm_buffer:
-            self.bpm_curve.setData([i for i in range(len(self.bpm_buffer))], [b[1] for b in self.bpm_buffer])
+        if self.ecg_buffer:
+            self.ecg_curve.setData(
+                list(range(len(self.ecg_buffer))),
+                [e[1] for e in self.ecg_buffer],
+            )
 
-        ret, frame = self.cam.read()
+        if self.gsr_buffer:
+            self.gsr_curve.setData(
+                list(range(len(self.gsr_buffer))),
+                [g[1] for g in self.gsr_buffer],
+            )
+
+        cam = getattr(self, "cam", None)
+        cam_label = getattr(self, "cam_label", None)
+        if cam is None or cam_label is None or not cam.isOpened():
+            return
+
+        ret, frame = cam.read()
         if ret:
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            img = QtGui.QImage(frame.data, frame.shape[1], frame.shape[0],
-                            frame.strides[0], QtGui.QImage.Format_RGB888)
-            self.cam_label.setPixmap(QtGui.QPixmap.fromImage(img).scaled(
-                self.cam_label.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
-
+            img = QtGui.QImage(
+                frame.data,
+                frame.shape[1],
+                frame.shape[0],
+                frame.strides[0],
+                QtGui.QImage.Format_RGB888,
+            )
+            cam_label.setPixmap(
+                QtGui.QPixmap.fromImage(img).scaled(
+                    cam_label.size(),
+                    QtCore.Qt.KeepAspectRatio,
+                    QtCore.Qt.SmoothTransformation,
+                )
+            )
 
     def insert_event_row(self, timestamp, message):
-        time_str = QtCore.QDateTime.currentDateTime().toString("HH:mm:ss")
+        time_str = format_wall_time(time.time())
         self.event_table.insertRow(0)
         self.event_table.setItem(0, 0, QtWidgets.QTableWidgetItem(time_str))
         self.event_table.setItem(0, 1, QtWidgets.QTableWidgetItem(message))
         if self.event_table.rowCount() > 100:
             self.event_table.removeRow(100)
 
-
-
-        if self.recording and self.logger:
-            # pull latest buffered values
-            gx    = self.gaze_buffer[-1][0] if self.gaze_buffer else ""
-            gy    = self.gaze_buffer[-1][1] if self.gaze_buffer else ""
-            bpm   = self.bpm_buffer[-1][1] if self.bpm_buffer else ""
-            frame = getattr(self, "current_frame", "")
-            self.logger.log(time_str, message, gx, gy, bpm, frame)
-
-
-
+    def _log_stream(
+        self,
+        event,
+        *,
+        ts=None,
+        from_lsl=False,
+        gx="",
+        gy="",
+        ecg="",
+        gsr="",
+        frame="",
+    ):
+        """One CSV row per sample; time = YYYYMMDD HH:MM:SS.mmm wall clock."""
+        if not self.recording or not self.logger:
+            return
+        if ts is None:
+            wall_ts = time.time()
+        elif from_lsl:
+            wall_ts = lsl_to_wall_time(ts)
+        else:
+            wall_ts = ts
+        self.logger.log_sample(event, wall_ts, gx=gx, gy=gy, ecg=ecg, gsr=gsr, frame=frame)
 
     def _set_frame_label(self, text):
         self.frame_label.setText(text)
-    
-    def _listen_for_frame(self):
-        import struct
-        UDP_IP = "192.168.20.45"
-        UDP_PORT = 1230
-
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.bind((UDP_IP, UDP_PORT))
-        print(f"[D-LAB] Listening on {UDP_IP}:{UDP_PORT}...")
-
-        while True:
-            try:
-                data, _ = sock.recvfrom(1024)
-                if len(data) >= 4:
-                    frame_num = struct.unpack('<I', data[:4])[0]
-                    print(f"[D-LAB] Frame: {frame_num}")
-                    self.current_frame = frame_num  #added
-                    self.frameUpdateSig.emit(f"FRAME {frame_num:03}")
-                    # self.frame_label.setText(f"FRAME {frame_num:03}")  # ✅ DIRECT UI CALL (SAFE)
-            except Exception as e:
-                print(f"[D-LAB ERROR] Could not parse frame number: {e}")
-
 
     def closeEvent(self, event):
+        if self.recording and self.logger:
+            self.logger.close()
+        if self._neon_tag and NEON_RECORDING:
+            self._neon_stop_session(self._neon_tag)
+            self._neon_tag = ""
         self.lsl.stop()
-        self.cam.release()
+        self.gsr.stop()
+        self.minisim.stop()
+        if self.cam is not None and self.cam.isOpened():
+            self.cam.release()
         event.accept()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
     dash = Dashboard()
     dash.show()

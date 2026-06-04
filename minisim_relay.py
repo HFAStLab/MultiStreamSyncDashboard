@@ -1,133 +1,180 @@
-# # minisim_relay.py  --------------------------------------------
-# # 1. Opens a UDP or TCP socket to miniSim (replace IP & PORT)
-# # 2. Pushes each received packet into an LSL stream called
-# #    "miniSim_Frame" (type "Marker", 1 channel, irregular)
- 
-# import socket, struct, argparse
-# from pylsl import StreamInfo, StreamOutlet
+#!/usr/bin/env python3
+"""
+miniSim UDP -> LSL relay (used by dashboard.py).
 
- 
-# def main(ip: str, port: int, proto: str):
-#     # ---- create LSL outlet -----------------------------------
-#     info = StreamInfo(name="miniSim_Frame",
-#                       type="Marker",
-#                       channel_count=1,
-#                       nominal_srate=0,          # irregular/event
-#                       channel_format="int32",
-#                       source_id="msim_relay_01")
-#     outlet = StreamOutlet(info)
- 
-#     # ---- open socket to miniSim ------------------------------
-#     sock_type = socket.SOCK_DGRAM if proto == "udp" else socket.SOCK_STREAM
-#     # sock = socket.socket(socket.AF_INET, sock_type)
-#     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-#     sock.bind(("", port))   # listen on all interfaces, port 1230
-#     print(f"[relay] Listening for miniSim on UDP port {port}")
-#     sock.connect((ip, port))
-#     print(f"[relay] Connected to miniSim {ip}:{port} via {proto.upper()}")
- 
-#     while True:
-#         if proto =="udp":
-#             pkt, _ = sock.recvfrom(1024)
-#             print(f"[relay] Raw Packet ({len(pkt)} bytes): {pkt!r}")
-#             if len(pkt) < 4:
-#                 print("[relay] Warning: packet too small to unpack frame number")
-#                 continue
-#         else:
-#             pkt = sock.recv(1024)
-#             print(f"[relay] Raw TCP Packet ({len(pkt)} bytes): {pkt!r}")
-#             if not pkt:
-#                 break
-        
-        
-#         frame, = struct.unpack('<I', pkt[:4])
-#         print(f"[relay] Parsed frame: {frame}")
-#         outlet.push_sample([frame])  # PC-clock timestamp added automatically
- 
-# if __name__ == "__main__":
-#     p = argparse.ArgumentParser()
-#     p.add_argument("--ip",   required=True, help="miniSim IP")
-#     p.add_argument("--port", type=int, required=True, help="miniSim port")
-#     p.add_argument("--proto", choices=["udp","tcp"], default="udp")
-#     args = p.parse_args()
-#     main(args.ip, args.port, args.proto)
+Packet layout (little-endian):
+  bytes 0-3: uint32 frame number
+  bytes 4-7: float32 steering wheel angle (optional; if packet >= 8 bytes)
 
-# # ip  192.168.20.45
-# # port = 1230
-# # python minisim_relay.py --ip 192.168.20.45 --port 1230 --proto udp
+miniSim must send UDP to bind_host:bind_port on the DLab PC (default 192.168.20.45:1230).
 
+Standalone (no Qt UI; stop dashboard first — same UDP port):
+  python minisim_relay.py
+  python minisim_relay.py --bind-ip 0.0.0.0 --port 1230
+"""
 
+from __future__ import annotations
 
-
-
-
+import argparse
 import socket
 import struct
-import argparse
-from pylsl import StreamInfo, StreamOutlet
- 
- 
-def main(ip: str, port: int, proto: str):
-    # ---- create LSL outlets --------------------------------
-    # Frame number stream (int32)
-    info_frame = StreamInfo(name="FrameNum",
-                             type="Marker",
-                             channel_count=1,
-                             nominal_srate=0,
-                             channel_format="int32",
-                             source_id="msim_frame_01")
-    outlet_frame = StreamOutlet(info_frame)
- 
-    # Steering wheel angle stream (float32)
-    info_angle = StreamInfo(name="SW_Angle",
-                             type="Sensor",
-                             channel_count=1,
-                             nominal_srate=0,
-                             channel_format="float32",
-                             source_id="msim_angle_01")
-    outlet_angle = StreamOutlet(info_angle)
- 
-    # ---- open socket to miniSim ------------------------------
-    sock_type = socket.SOCK_DGRAM if proto == "udp" else socket.SOCK_STREAM
-    sock = socket.socket(socket.AF_INET, sock_type)
-    sock.bind(("", port))   # listen on all interfaces
-    print(f"[relay] Listening for miniSim on {proto.upper()} port {port}")
- 
-    # For UDP, sock.connect helps set default target for recv
-    sock.connect((ip, port))
-    print(f"[relay] Connected to miniSim {ip}:{port} via {proto.upper()}")
- 
-    while True:
-        # receive packet
-        if proto == "udp":
-            pkt, _ = sock.recvfrom(1024)
-        else:
-            pkt = sock.recv(1024)
-            if not pkt:
-                break
- 
-        # We expect at least 8 bytes: 4 bytes for FrameNum, 4 bytes for SW_Angle
-        if len(pkt) < 8:
-            print(f"[relay] Warning: packet too small ({len(pkt)} bytes)")
-            continue
- 
-        # Unpack: little-endian unsigned int then float
-        frame, angle = struct.unpack('<If', pkt[:8])
-        print(f"[relay] Parsed FrameNum: {frame}, SW_Angle: {angle:.3f}")
- 
-        # push to LSL streams
-        outlet_frame.push_sample([frame])
-        outlet_angle.push_sample([angle])
- 
- 
-if __name__ == "__main__":
-    p = argparse.ArgumentParser(description="miniSim to LSL relay")
-    p.add_argument("--ip",   required=True, help="miniSim IP")
-    p.add_argument("--port", type=int, required=True, help="miniSim port")
-    p.add_argument("--proto", choices=["udp","tcp"], default="udp")
-    args = p.parse_args()
-    main(args.ip, args.port, args.proto)
+import threading
+import time
+from typing import Optional, Tuple
 
-# ip  192.168.20.45
-# port = 1230
-# python minisim_relay.py --ip 192.168.20.45 --port 1230 --proto udp
+from PyQt5.QtCore import QObject, pyqtSignal
+from pylsl import StreamInfo, StreamOutlet
+
+DEFAULT_BIND_IP = "192.168.20.45"
+DEFAULT_PORT = 1230
+
+STREAM_FRAME = "FrameNum"
+STREAM_ANGLE = "SW_Angle"
+
+
+def parse_packet(data: bytes) -> Tuple[Optional[int], Optional[float]]:
+    """Return (frame_num, angle). angle is None if packet < 8 bytes."""
+    if len(data) < 4:
+        return None, None
+    frame_num = struct.unpack("<I", data[:4])[0]
+    angle = None
+    if len(data) >= 8:
+        _, angle = struct.unpack("<If", data[:8])
+    return frame_num, angle
+
+
+def create_lsl_outlets(
+    frame_name: str = STREAM_FRAME,
+    angle_name: str = STREAM_ANGLE,
+) -> Tuple[StreamOutlet, StreamOutlet]:
+    frame_info = StreamInfo(
+        name=frame_name,
+        type="Marker",
+        channel_count=1,
+        nominal_srate=0,
+        channel_format="int32",
+        source_id="minisim_frame_01",
+    )
+    angle_info = StreamInfo(
+        name=angle_name,
+        type="Sensor",
+        channel_count=1,
+        nominal_srate=0,
+        channel_format="float32",
+        source_id="minisim_angle_01",
+    )
+    return StreamOutlet(frame_info), StreamOutlet(angle_info)
+
+
+class MiniSimRelay(QObject):
+    """Listen for miniSim UDP packets; publish LSL; emit frameSig(frame_num, ts)."""
+
+    frameSig = pyqtSignal(int, float)
+
+    def __init__(
+        self,
+        bind_ip: str = DEFAULT_BIND_IP,
+        bind_port: int = DEFAULT_PORT,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self._bind_ip = bind_ip
+        self._bind_port = bind_port
+        self._run = False
+        self._thread: Optional[threading.Thread] = None
+        self._frame_outlet: Optional[StreamOutlet] = None
+        self._angle_outlet: Optional[StreamOutlet] = None
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._frame_outlet, self._angle_outlet = create_lsl_outlets()
+        print(
+            f"[miniSim] LSL {STREAM_FRAME} (+ {STREAM_ANGLE} when 8-byte packets)"
+        )
+        self._run = True
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._run = False
+        if self._thread:
+            self._thread.join(timeout=3.0)
+            self._thread = None
+        self._frame_outlet = None
+        self._angle_outlet = None
+
+    def _loop(self) -> None:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.bind((self._bind_ip, self._bind_port))
+            print(f"[miniSim] UDP listening on {self._bind_ip}:{self._bind_port}")
+        except OSError as e:
+            print(
+                f"[!!] miniSim bind failed {self._bind_ip}:{self._bind_port}: {e}\n"
+                "     Stop other processes using this port (only one dashboard)."
+            )
+            return
+
+        while self._run:
+            try:
+                data, _ = sock.recvfrom(1024)
+                frame_num, angle = parse_packet(data)
+                if frame_num is None:
+                    continue
+
+                ts = time.time()
+                if self._frame_outlet is not None:
+                    self._frame_outlet.push_sample([int(frame_num)])
+                if angle is not None and self._angle_outlet is not None:
+                    self._angle_outlet.push_sample([angle])
+
+                self.frameSig.emit(int(frame_num), ts)
+            except Exception as e:
+                if self._run:
+                    print(f"[miniSim] parse error: {e}")
+
+        sock.close()
+        print("[miniSim] stopped")
+
+
+def run_standalone(
+    bind_ip: str = DEFAULT_BIND_IP,
+    bind_port: int = DEFAULT_PORT,
+) -> None:
+    """UDP + LSL only (no dashboard UI)."""
+    relay = MiniSimRelay(bind_ip=bind_ip, bind_port=bind_port)
+    relay.frameSig.connect(
+        lambda f, _ts: print(f"[miniSim] frame {f}")
+    )
+    relay.start()
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        relay.stop()
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description="miniSim UDP -> LSL (standalone)")
+    p.add_argument(
+        "--bind-ip",
+        default=DEFAULT_BIND_IP,
+        help=f"Local bind address (default {DEFAULT_BIND_IP})",
+    )
+    p.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_PORT,
+        help=f"UDP port (default {DEFAULT_PORT})",
+    )
+    args = p.parse_args()
+    print(
+        "[miniSim] Standalone relay — do not run with dashboard.py on the same port."
+    )
+    run_standalone(bind_ip=args.bind_ip, bind_port=args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
