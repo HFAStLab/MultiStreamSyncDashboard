@@ -100,9 +100,9 @@ class CSVLogger:
         self.csv_file.flush()
         os.fsync(self.csv_file.fileno())
 
-    def log_neon_sync(self, wall_ts: float) -> None:
+    def log_neon_event(self, event_name: str, wall_ts: float) -> None:
         """Log a row when Neon Companion receives an event (dashboard PC time)."""
-        self.log_sample("Neon Sync", wall_ts)
+        self.log_sample(event_name, wall_ts)
 
     def log(self, time_str, event, gx=None, gy=None, ecg=None, gsr=None, frame=None):
         """Legacy API — prefer log_sample(wall_ts=...)."""

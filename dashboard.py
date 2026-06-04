@@ -313,15 +313,20 @@ class Dashboard(QtWidgets.QMainWindow):
     def _on_neon_notice(self, title: str, message: str):
         QtWidgets.QMessageBox.warning(self, title, message)
 
-    def _neon_event_to_csv(self, _phone_event_name: str) -> None:
-        """One CSV row per Neon send_event (Event column = Neon Sync)."""
+    def _neon_event_to_csv(self, phone_event_name: str) -> None:
+        """One CSV row per Neon send_event (Neon Start / Neon Sync / Neon End)."""
         if not self.recording or not self.logger:
             return
-        self.logger.log_neon_sync(time.time())
+        self.logger.log_neon_event(phone_event_name, time.time())
 
     def _neon_start_session(self, tag: str):
         try:
-            from neon_control import DEFAULT_NEON_IP, NeonRecorder
+            from neon_control import (
+                DEFAULT_NEON_IP,
+                NEON_EVENT_END,
+                NEON_EVENT_START,
+                NeonRecorder,
+            )
 
             ip = (NEON_IP or DEFAULT_NEON_IP or "").strip()
             recorder = NeonRecorder.connect(
@@ -329,8 +334,8 @@ class Dashboard(QtWidgets.QMainWindow):
             )
             with self._neon_lock:
                 self._neon = recorder
-            recorder.start_recording(start_event=f"sync_{tag}", warmup_sec=0)
-            print(f"[Neon] Session started; event sync_{tag}")
+            recorder.start_recording(start_event=NEON_EVENT_START, warmup_sec=0)
+            print(f"[Neon] Session started; event {NEON_EVENT_START!r} ({tag})")
         except Exception as e:
             with self._neon_lock:
                 self._neon = None
@@ -347,9 +352,9 @@ class Dashboard(QtWidgets.QMainWindow):
                 self._neon = None
             if recorder is None:
                 return
-            recorder.stop_recording(end_event=f"sync_{tag}_end", save=True)
+            recorder.stop_recording(end_event=NEON_EVENT_END, save=True)
             recorder.close()
-            print(f"[Neon] Session saved; event sync_{tag}_end")
+            print(f"[Neon] Session saved; event {NEON_EVENT_END!r} ({tag})")
         except Exception as e:
             print(f"[!!] Neon stop failed: {e}")
             self.neonNoticeSig.emit("Neon recording", f"Could not stop/save on phone.\n\n{e}")

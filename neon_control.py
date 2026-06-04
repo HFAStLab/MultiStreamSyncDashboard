@@ -8,7 +8,7 @@ Uses Pupil Labs Real-Time API (Simple):
   from pupil_labs.realtime_api.simple import Device
   device = Device(address="100.70.203.149", port=8080)
   device.recording_start()
-  device.send_event("time sync; timestamped at arrival")  # arrival timestamp
+  device.send_event("Neon Sync")  # arrival timestamp on Companion
   device.recording_stop_and_save()
 
 Prerequisites:
@@ -20,7 +20,7 @@ Install:
 
 Examples:
   python neon_control.py status
-  python neon_control.py start --event sync_P001_S001
+  python neon_control.py start
   python neon_control.py session          # record + event every 5 min until Ctrl+C
   python neon_control.py stop
   python neon_control.py event --name block_2_start
@@ -46,9 +46,13 @@ DEFAULT_NEON_IP = "100.70.203.149"
 DEFAULT_PORT = 8080
 SENSOR_WARMUP_SEC = 0.0
 
+NEON_EVENT_START = "Neon Start"
+NEON_EVENT_END = "Neon End"
+NEON_EVENT_SYNC = "Neon Sync"
+
 # Sync marker every 5 minutes while recording (arrival timestamp on phone).
 PERIODIC_EVENT_INTERVAL_SEC = 300.0
-PERIODIC_EVENT_NAME = "time sync; timestamped at arrival"
+PERIODIC_EVENT_NAME = NEON_EVENT_SYNC
 
 
 class NeonRecorder:
@@ -259,8 +263,8 @@ def _build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("start", help="Start recording (returns immediately)")
     sp.add_argument(
         "--event",
-        default="sync_session_start",
-        help="Event after recording starts",
+        default=NEON_EVENT_START,
+        help=f"Event after recording starts (default: {NEON_EVENT_START!r})",
     )
     sp.add_argument("--no-warmup", action="store_true", help="Skip 3s sensor warmup")
 
@@ -268,8 +272,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "session",
         help="Start recording, send periodic events until Ctrl+C, then save",
     )
-    run.add_argument("--event", default="sync_session_start", help="Start event")
-    run.add_argument("--end-event", default="sync_session_end", help="Stop event")
+    run.add_argument(
+        "--event",
+        default=NEON_EVENT_START,
+        help=f"Event after start (default: {NEON_EVENT_START!r})",
+    )
+    run.add_argument(
+        "--end-event",
+        default=NEON_EVENT_END,
+        help=f"Event before stop (default: {NEON_EVENT_END!r})",
+    )
     run.add_argument("--no-warmup", action="store_true")
     run.add_argument(
         "--interval-min",
@@ -279,11 +291,19 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     ep = sub.add_parser("stop", help="Stop recording and save")
-    ep.add_argument("--event", default="sync_session_end", help="Event before stop")
+    ep.add_argument(
+        "--event",
+        default=NEON_EVENT_END,
+        help=f"Event before stop (default: {NEON_EVENT_END!r})",
+    )
     ep.add_argument("--cancel", action="store_true", help="Cancel instead of save")
 
     ev = sub.add_parser("event", help="Send one event (recording must be running)")
-    ev.add_argument("--name", default=PERIODIC_EVENT_NAME, help="Event label")
+    ev.add_argument(
+        "--name",
+        default=NEON_EVENT_SYNC,
+        help=f"Event label (default: {NEON_EVENT_SYNC!r})",
+    )
 
     return p
 
