@@ -23,8 +23,7 @@ UDP_PORT = DEFAULT_PORT
 # USB webcam on DLab PC: None = off (no USB camera; Neon gaze uses phone + LSL, left plot).
 CAMERA_INDEX = None
 
-# Neon Companion IP (shown in Companion app). Must match neon_control.DEFAULT_NEON_IP.
-NEON_IP = "100.70.203.149"
+# Neon phone recording on Start/Stop (IP: DEFAULT_NEON_IP in neon_control.py only).
 NEON_RECORDING = True
 
 class Dashboard(QtWidgets.QMainWindow):
@@ -251,18 +250,31 @@ class Dashboard(QtWidgets.QMainWindow):
         self.frameRecordSig.emit(int(frame_num), ts)
 
     def start_recording(self):
+        save_dir = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            "Select CSV Save Folder",
+            os.path.abspath("records"),
+            QtWidgets.QFileDialog.ShowDirsOnly,
+        )
+        if not save_dir:
+            return
+
         participant, ok1 = QtWidgets.QInputDialog.getText(
-            self, "Participant", "ID (e.g., P001):"
+            self, "Participant", "ID (e.g., P01):"
         )
         if not ok1:
             return
         session, ok2 = QtWidgets.QInputDialog.getText(
-            self, "Session", "Session (e.g., S001):"
+            self,
+            "Session",
+            "Session (optional, e.g., S01 — Enter to skip):",
         )
         if not ok2:
-            return
+            session = ""
         drive, ok3 = QtWidgets.QInputDialog.getText(
-            self, "Drive/Block", "Drive/Block (optional):"
+            self,
+            "Drive/Block",
+            "Drive/Block (optional — Enter to skip):",
         )
         if not ok3:
             drive = ""
@@ -270,11 +282,13 @@ class Dashboard(QtWidgets.QMainWindow):
         participant = participant.strip()
         session = session.strip()
         drive = drive.strip()
+        if not participant:
+            return
         parts = [p for p in (participant, session, drive) if p]
         self._neon_tag = "_".join(parts) if parts else "session"
 
         self.logger = CSVLogger(
-            output_dir="records",
+            output_dir=save_dir,
             prefix="multistream",
             participant=participant,
             session=session,
@@ -328,7 +342,7 @@ class Dashboard(QtWidgets.QMainWindow):
                 NeonRecorder,
             )
 
-            ip = (NEON_IP or DEFAULT_NEON_IP or "").strip()
+            ip = DEFAULT_NEON_IP.strip()
             recorder = NeonRecorder.connect(
                 ip=ip, on_event_sent=self._neon_event_to_csv
             )

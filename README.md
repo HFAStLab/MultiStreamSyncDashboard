@@ -42,7 +42,7 @@ Configure Polar, Neon, Varioport, and miniSim **before** starting `dashboard.py`
    2. Enable the phone hotspot (SSID: `moto edge 40 pro_5189`) in the phone’s settings.
    3. On the DLab PC, join Wi‑Fi network `moto edge 40 pro_5189`.
    4. Start **Neon Companion** on the phone (select wearer + workspace in the app).
-   5. Set the Companion IP in `neon_control.py` (`DEFAULT_NEON_IP`) and `dashboard.py` (`NEON_IP`, e.g. `100.70.203.149`). During a session, dashboard **Start Recording** sends `**Neon Start**`, `**Neon Sync**` every 5 minutes, and `**Neon End**` on the phone (participant/session IDs are only in the CSV filename and `#` metadata lines, not in Neon event names). Set `NEON_RECORDING = False` in `dashboard.py` if you do not want the dashboard to control phone recording.
+   5. Set the Companion IP in `neon_control.py` (`DEFAULT_NEON_IP`, e.g. `100.70.203.149`; shown in the Companion app). Dashboard reads this automatically. **Start Recording** sends **`Neon Start`**, **`Neon Sync`** every 5 minutes, and **`Neon End`** on the phone. Set `NEON_RECORDING = False` in `dashboard.py` to disable remote phone control.
    6. In **LabRecorder**, click **Update**. You should see:
       - `Neon Companion_Neon Gaze`
       - `Neon Companion_Neon Events`
@@ -78,7 +78,7 @@ You need **two independent recordings** for a full session:
 | Control                                | Output                                      | Purpose                                                         |
 | -------------------------------------- | ------------------------------------------- | --------------------------------------------------------------- |
 | **LabRecorder → Start / Stop**         | `.xdf` (LSL streams, per-stream timestamps) | Primary multimodal archive for analysis                         |
-| **Dashboard → Start / Stop Recording** | `records/*.csv` + Neon phone recording      | PC wall-clock log + phone video/glasses data + `Neon *` markers |
+| **Dashboard → Start / Stop Recording** | chosen folder `*.csv` + Neon phone recording | PC wall-clock log + phone video/glasses data + `Neon *` markers |
 
 
 Recommended order:
@@ -95,8 +95,9 @@ Recommended order:
   - `SW_Angle` (optional; only if miniSim sends 8-byte UDP packets)
 3. Set participant and session IDs in **LabRecorder**, then click **Record**. Files are saved per your LabRecorder settings (e.g. `Documents/currentStudy`).
 4. In the dashboard, click **Start Recording**.
-   1. Enter participant ID (e.g. `P01`) and optionally session (e.g. `S01`) and drive/block - press Enter to skip optional fields.
-   2. The Neon phone should start recording and send `**Neon Start**`; `**Neon Sync**` is sent every 5 minutes until you stop.
+   1. Choose a CSV save folder (dialog title: **Select CSV Save Folder**; default opens `records/` if it exists).
+   2. Enter participant ID (e.g. `P01`) and optionally session (e.g. `S01`) and drive/block — press Enter to skip optional fields. Files go under `<folder>/<participant>/` (and `<session>/` if provided).
+   3. The Neon phone should start recording and send `**Neon Start**`; `**Neon Sync**` is sent every 5 minutes until you stop.
 5. When the session ends: click **Stop Recording** in the dashboard (sends `**Neon End**` and saves on the phone), then stop **LabRecorder**.
 
 ---
@@ -132,7 +133,7 @@ Time,unix,Event,gx,gy,ECG,GSR,FrameNum
 3. **GSR serial** — `gsr_worker.py`: `PORT = "COM3"`, `BAUD = 115200` (change if no data; must match the device)
 4. **GSR scaling** — from `2284-15171.vpcf` / `2284-15171.def` (C02): Offset 32970, Divisor 645
 5. **LSL stream names** — `lsl_worker.py`: Neon gaze and Polar names must match Companion / PolarGUI exactly
-6. **Neon remote recording** — `neon_control.py` / `dashboard.py`: same `DEFAULT_NEON_IP` / `NEON_IP`; `NEON_RECORDING = True`
+6. **Neon remote recording** — `neon_control.py`: `DEFAULT_NEON_IP`; `dashboard.py`: `NEON_RECORDING = True`
 
 Check active LSL streams:
 
