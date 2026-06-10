@@ -15,6 +15,12 @@ from csv_logger import CSVLogger, format_wall_time, lsl_to_wall_time
 from gsr_worker import GSRWorker
 from lsl_worker import LSLWorker
 from minisim_relay import DEFAULT_BIND_IP, DEFAULT_PORT, MiniSimRelay
+from neon_control import (
+    DEFAULT_NEON_IP,
+    NEON_EVENT_END,
+    NEON_EVENT_START,
+    NeonRecorder,
+)
 
 # miniSim UDP bind on DLab PC (see minisim_relay.py)
 UDP_IP = DEFAULT_BIND_IP
@@ -23,7 +29,7 @@ UDP_PORT = DEFAULT_PORT
 # USB webcam on DLab PC: None = off (no USB camera; Neon gaze uses phone + LSL, left plot).
 CAMERA_INDEX = None
 
-# Neon phone recording on Start/Stop (IP: DEFAULT_NEON_IP in neon_control.py only).
+# Neon phone recording on Start/Stop (IP entered at dashboard startup when enabled).
 NEON_RECORDING = True
 
 class Dashboard(QtWidgets.QMainWindow):
@@ -31,7 +37,7 @@ class Dashboard(QtWidgets.QMainWindow):
     frameRecordSig = QtCore.pyqtSignal(int, float)  # frame_num, timestamp
     neonNoticeSig = QtCore.pyqtSignal(str, str)  # title, message
 
-    def __init__(self):
+    def __init__(self, neon_ip: str = ""):
         super().__init__()
 
         self.recording = False
@@ -39,10 +45,14 @@ class Dashboard(QtWidgets.QMainWindow):
         self.current_frame = None
         self.current_gsr = None
         self._neon = None
+        self._neon_ip = neon_ip.strip()
         self._neon_tag = ""
         self._neon_lock = threading.Lock()
 
-        self.setWindowTitle("Real Time Monitoring Dashboard")
+        title = "Real Time Monitoring Dashboard"
+        if self._neon_ip:
+            title = f"{title} — Neon {self._neon_ip}"
+        self.setWindowTitle(title)
         self.setStyleSheet("background-color: #1e1e2f; color: white;")
         self.resize(1400, 900)
 
@@ -335,16 +345,8 @@ class Dashboard(QtWidgets.QMainWindow):
 
     def _neon_start_session(self, tag: str):
         try:
-            from neon_control import (
-                DEFAULT_NEON_IP,
-                NEON_EVENT_END,
-                NEON_EVENT_START,
-                NeonRecorder,
-            )
-
-            ip = DEFAULT_NEON_IP.strip()
             recorder = NeonRecorder.connect(
-                ip=ip, on_event_sent=self._neon_event_to_csv
+                ip=self._neon_ip, on_event_sent=self._neon_event_to_csv
             )
             with self._neon_lock:
                 self._neon = recorder
@@ -509,6 +511,19 @@ class Dashboard(QtWidgets.QMainWindow):
 
 if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
-    dash = Dashboard()
+
+    neon_ip = ""
+    if NEON_RECORDING:
+        ip_text, ok = QtWidgets.QInputDialog.getText(
+            None,
+            "Neon IP",
+            "Companion IP (shown in Neon Companion app):",
+            text=DEFAULT_NEON_IP,
+        )
+        if not ok or not ip_text.strip():
+            sys.exit(0)
+        neon_ip = ip_text.strip()
+
+    dash = Dashboard(neon_ip=neon_ip)
     dash.show()
     sys.exit(app.exec_())

@@ -2,16 +2,16 @@
 
 ## Developing a Dashboard for Real-Time Data Streaming towards Multimodal Driver Monitoring Systems
 
-**Rima El Bagoury**, **Audrey Wang**, **Suzan Ayas**, **Mattea Powell**, **Fan Wang**, **Prof. Birsen Donmez**  
-Division of Engineering Science, Department of Mechanical and Industrial Engineering, University of Toronto
-
 ---
-
-Driver Monitoring Systems (DMS) analyze physiological signals, vehicle kinematics, and behavioral indicators to detect risky states (e.g., drowsiness or distraction) and keep drivers alert in real-time. Although DMS research is rapidly expanding, inconsistent findings hinder development of generalized models, limiting progress of intervention design and evaluation.
+### Background
+This repository extends work from the **Summer 2025** HFASt Lab project
+[**MultiStreamSyncDashboard**](https://github.com/HFAStLab/MultiStreamSyncDashboard).
+That earlier dashboard integrated live display and device communication for driving-simulation DMS research; this version adds Neon remote recording, Varioport GSR, miniSim relay, CSV logging, and lab workflow updates while keeping the same PyQt5 + LSL + UDP architecture.
 
 A unified tool that can simultaneously acquire, synchronize, and visualize multiple data modalities is needed for robust statistical and machine-learning modeling of suboptimal driver states. Currently available options are either disjointed or lack integrated data visualization tailored to DMS research. This project addresses this gap by integrating live data display and device communication into one interface for driving simulation research, streamlining DMS development.
 
 The dashboard uses PyQt5, Lab Streaming Layer (LSL), and UDP. It plots **Neon gaze** (LSL), heart rate, GSR, miniSim frame numbers, and event logs. Neon scene video stays on the phone; the left **EYE TRACKING** plot shows live `gx` / `gy`. Running `dashboard.py` also publishes **Varioport_GSR**, **FrameNum**, and (when miniSim sends 8-byte packets) **SW_Angle** to LSL so **LabRecorder** can record them.
+
 
 ---
 
@@ -39,10 +39,10 @@ Configure Polar, Neon, Varioport, and miniSim **before** starting `dashboard.py`
 2. **Neon eye tracker**
 
    1. On the lab Nokia phone, connect to UofT Wi‑Fi.
-   2. Enable the phone hotspot (SSID: `moto edge 40 pro_5189`) in the phone’s settings.
-   3. On the DLab PC, join Wi‑Fi network `moto edge 40 pro_5189`.
+   2. Enable the phone hotspot (SSID: `Neon Phone`) in the phone’s settings.
+   3. On the DLab PC, join Wi‑Fi network `Neon Phone`.
    4. Start **Neon Companion** on the phone (select wearer + workspace in the app).
-   5. Set the Companion IP in `neon_control.py` (`DEFAULT_NEON_IP`, e.g. `100.70.203.149`; shown in the Companion app). Dashboard reads this automatically. **Start Recording** sends **`Neon Start`**, **`Neon Sync`** every 5 minutes, and **`Neon End`** on the phone. Set `NEON_RECORDING = False` in `dashboard.py` to disable remote phone control.
+   5. When you run `python dashboard.py`, enter the **Companion IP** in the startup dialog (default prefilled from `DEFAULT_NEON_IP` in `neon_control.py`, e.g. `100.70.203.149`; same address shown in the Companion app). The main window opens after you confirm. **Start Recording** sends **`Neon Start`**, **`Neon Sync`** every 5 minutes, and **`Neon End`** on the phone. Set `NEON_RECORDING = False` in `dashboard.py` to skip the IP prompt and disable remote phone control.
    6. In **LabRecorder**, click **Update**. You should see:
       - `Neon Companion_Neon Gaze`
       - `Neon Companion_Neon Events`
@@ -84,8 +84,9 @@ You need **two independent recordings** for a full session:
 Recommended order:
 
 1. Run `python dashboard.py` on the DLab PC.
-   1. GSR starts automatically.
-   2. When the drive begins on miniSim, the frame label on the dashboard should update.
+   1. Enter the Neon Companion IP when prompted (Cancel exits without opening the dashboard).
+   2. GSR starts automatically after the main window opens.
+   3. When the drive begins on miniSim, the frame label on the dashboard should update.
 2. In **LabRecorder**, click **Update** and confirm all green streams, for example:
   - `Neon Companion_Neon Gaze`
   - `Neon Companion_Neon Events`
@@ -133,7 +134,7 @@ Time,unix,Event,gx,gy,ECG,GSR,FrameNum
 3. **GSR serial** — `gsr_worker.py`: `PORT = "COM3"`, `BAUD = 115200` (change if no data; must match the device)
 4. **GSR scaling** — from `2284-15171.vpcf` / `2284-15171.def` (C02): Offset 32970, Divisor 645
 5. **LSL stream names** — `lsl_worker.py`: Neon gaze and Polar names must match Companion / PolarGUI exactly
-6. **Neon remote recording** — `neon_control.py`: `DEFAULT_NEON_IP`; `dashboard.py`: `NEON_RECORDING = True`
+6. **Neon remote recording** — enter IP at dashboard startup (`DEFAULT_NEON_IP` in `neon_control.py` is the dialog default only); `dashboard.py`: `NEON_RECORDING = True`
 
 Check active LSL streams:
 
