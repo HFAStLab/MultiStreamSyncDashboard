@@ -6,11 +6,11 @@ Packet layout (little-endian):
   bytes 0-3: uint32 frame number
   bytes 4-7: float32 steering wheel angle (optional; if packet >= 8 bytes)
 
-miniSim must send UDP to bind_host:bind_port on the DLab PC (default 192.168.20.45:1230).
+miniSim must send UDP to bind_host:bind_port on the DLab PC (default 192.168.20.45:4001).
 
 Standalone (no Qt UI; stop dashboard first — same UDP port):
   python minisim_relay.py
-  python minisim_relay.py --bind-ip 0.0.0.0 --port 1230
+  python minisim_relay.py --bind-ip 0.0.0.0 --port 4001
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from PyQt5.QtCore import QObject, pyqtSignal
 from pylsl import StreamInfo, StreamOutlet
 
 DEFAULT_BIND_IP = "192.168.20.45"
-DEFAULT_PORT = 1230
+DEFAULT_PORT = 4001
 
 STREAM_FRAME = "FrameNum"
 STREAM_ANGLE = "SW_Angle"
