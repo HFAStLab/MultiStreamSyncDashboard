@@ -47,6 +47,8 @@ DEFAULT_PORT = 8080
 SENSOR_WARMUP_SEC = 0.0
 
 NEON_EVENT_START = "Neon Start"
+NEON_EVENT_PAUSE = "Neon Pause"
+NEON_EVENT_RESUME = "Neon Resume"
 NEON_EVENT_END = "Neon End"
 NEON_EVENT_SYNC = "Neon Sync"
 
@@ -116,6 +118,10 @@ class NeonRecorder:
         self.stop_periodic_events()
         if self._close_device:
             self.device.close()
+
+    @property
+    def is_recording(self) -> bool:
+        return self._recording_id is not None
 
     def print_status(self) -> None:
         d = self.device
@@ -207,12 +213,55 @@ class NeonRecorder:
         self._poll_errors_once()
         return self._recording_id
 
+    def resume_recording(
+        self,
+        *,
+        resume_event: Optional[str] = None,
+        warmup_sec: float = SENSOR_WARMUP_SEC,
+        periodic_events: bool = True,
+    ) -> str:
+        """Resume after a pause by starting a fresh phone recording segment."""
+        if self.is_recording:
+            raise RuntimeError("Recording is already running.")
+        print("[Neon] Resuming recording ...")
+        return self.start_recording(
+            start_event=resume_event,
+            warmup_sec=warmup_sec,
+            periodic_events=periodic_events,
+        )
+
+    def pause_recording(
+        self,
+        *,
+        pause_event: Optional[str] = None,
+    ) -> None:
+        """Pause by saving the current phone recording and keeping the device open."""
+        if not self.is_recording:
+            raise RuntimeError("Recording is not running.")
+
+        self.stop_periodic_events()
+
+        if pause_event:
+            self.send_event(pause_event)
+
+        try:
+            self.device.recording_stop_and_save()
+            print("[Neon] Recording paused and saved on phone.")
+        except DeviceError as e:
+            raise RuntimeError(f"Could not pause recording: {e}") from e
+
+        self._recording_id = None
+        self._poll_errors_once()
+
     def stop_recording(
         self,
         *,
         end_event: Optional[str] = None,
         save: bool = True,
     ) -> None:
+        if not self.is_recording:
+            raise RuntimeError("Recording is not running.")
+
         self.stop_periodic_events()
 
         if end_event:

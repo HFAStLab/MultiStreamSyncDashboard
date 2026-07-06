@@ -18,7 +18,9 @@ from minisim_relay import DEFAULT_BIND_IP, DEFAULT_PORT, MiniSimRelay
 from neon_control import (
     DEFAULT_NEON_IP,
     NEON_EVENT_END,
+    NEON_EVENT_PAUSE,
     NEON_EVENT_START,
+    NEON_EVENT_RESUME,
     NeonRecorder,
 )
 
@@ -36,6 +38,7 @@ class Dashboard(QtWidgets.QMainWindow):
     frameUpdateSig = QtCore.pyqtSignal(str)
     frameRecordSig = QtCore.pyqtSignal(int, float)  # frame_num, timestamp
     neonNoticeSig = QtCore.pyqtSignal(str, str)  # title, message
+    neonStateSig = QtCore.pyqtSignal()
 
     def __init__(self, neon_ip: str = ""):
         super().__init__()
@@ -47,6 +50,8 @@ class Dashboard(QtWidgets.QMainWindow):
         self._neon = None
         self._neon_ip = neon_ip.strip()
         self._neon_tag = ""
+        self._neon_session_open = False
+        self._neon_paused = False
         self._neon_lock = threading.Lock()
 
         title = "Real Time Monitoring Dashboard"
@@ -173,6 +178,7 @@ class Dashboard(QtWidgets.QMainWindow):
         self.frameUpdateSig.connect(self._set_frame_label)
         self.frameRecordSig.connect(self.on_frame)
         self.neonNoticeSig.connect(self._on_neon_notice)
+        self.neonStateSig.connect(self._update_neon_controls)
         self.minisim.start()
 
         if CAMERA_INDEX is not None:
@@ -196,8 +202,12 @@ class Dashboard(QtWidgets.QMainWindow):
 
         btn_layout = QtWidgets.QHBoxLayout()
         self.start_btn = QtWidgets.QPushButton("Start Recording")
+        self.pause_btn = QtWidgets.QPushButton("Pause Neon")
+        self.resume_btn = QtWidgets.QPushButton("Resume Neon")
         self.stop_btn = QtWidgets.QPushButton("Stop Recording")
         self.stop_btn.setEnabled(False)
+        self.pause_btn.setEnabled(False)
+        self.resume_btn.setEnabled(False)
 
         button_style = """
         QPushButton {
@@ -217,12 +227,19 @@ class Dashboard(QtWidgets.QMainWindow):
         }
         """
         self.start_btn.setStyleSheet(button_style)
+        self.pause_btn.setStyleSheet(button_style.replace("#b71c1c", "#ef6c00").replace("#c62828", "#ff8f00").replace("#8e0000", "#e65100").replace("#d32f2f", "#ff9800"))
+        self.resume_btn.setStyleSheet(button_style.replace("#b71c1c", "#2e7d32").replace("#c62828", "#388e3c").replace("#8e0000", "#1b5e20").replace("#d32f2f", "#43a047"))
         self.stop_btn.setStyleSheet(button_style)
         self.start_btn.clicked.connect(self.start_recording)
+        self.pause_btn.clicked.connect(self.pause_neon)
+        self.resume_btn.clicked.connect(self.resume_neon)
         self.stop_btn.clicked.connect(self.stop_recording)
         btn_layout.addWidget(self.start_btn)
+        btn_layout.addWidget(self.pause_btn)
+        btn_layout.addWidget(self.resume_btn)
         btn_layout.addWidget(self.stop_btn)
         grid.addLayout(btn_layout, 1, 0, 1, 2)
+        self._update_neon_controls()
 
     def _open_camera(self):
         """Open webcam if available; return None otherwise (other streams still work)."""
@@ -316,6 +333,32 @@ class Dashboard(QtWidgets.QMainWindow):
                 daemon=True,
             ).start()
 
+    def pause_neon(self):
+        if not NEON_RECORDING:
+            return
+        with self._neon_lock:
+            recorder = self._neon
+            if recorder is None or not self._neon_session_open or self._neon_paused:
+                return
+        threading.Thread(
+            target=self._neon_pause_session,
+            args=(self._neon_tag,),
+            daemon=True,
+        ).start()
+
+    def resume_neon(self):
+        if not NEON_RECORDING:
+            return
+        with self._neon_lock:
+            recorder = self._neon
+            if recorder is None or not self._neon_session_open or not self._neon_paused:
+                return
+        threading.Thread(
+            target=self._neon_resume_session,
+            args=(self._neon_tag,),
+            daemon=True,
+        ).start()
+
     def stop_recording(self):
         self.recording = False
         if self.logger:
@@ -332,10 +375,15 @@ class Dashboard(QtWidgets.QMainWindow):
                 args=(tag,),
                 daemon=True,
             ).start()
-            self._neon_tag = ""
+        self._neon_tag = ""
 
     def _on_neon_notice(self, title: str, message: str):
         QtWidgets.QMessageBox.warning(self, title, message)
+
+    def _update_neon_controls(self):
+        session_open = self._neon_session_open and self._neon is not None
+        self.pause_btn.setEnabled(session_open and not self._neon_paused)
+        self.resume_btn.setEnabled(session_open and self._neon_paused)
 
     def _neon_event_to_csv(self, phone_event_name: str) -> None:
         """One CSV row per Neon send_event (Neon Start / Neon Sync / Neon End)."""
@@ -344,33 +392,83 @@ class Dashboard(QtWidgets.QMainWindow):
         self.logger.log_neon_event(phone_event_name, time.time())
 
     def _neon_start_session(self, tag: str):
+        recorder = None
         try:
             recorder = NeonRecorder.connect(
                 ip=self._neon_ip, on_event_sent=self._neon_event_to_csv
             )
+            recorder.start_recording(start_event=NEON_EVENT_START, warmup_sec=0)
             with self._neon_lock:
                 self._neon = recorder
-            recorder.start_recording(start_event=NEON_EVENT_START, warmup_sec=0)
+                self._neon_session_open = True
+                self._neon_paused = False
+            self.neonStateSig.emit()
             print(f"[Neon] Session started; event {NEON_EVENT_START!r} ({tag})")
         except Exception as e:
+            if recorder is not None:
+                try:
+                    recorder.close()
+                except Exception:
+                    pass
             with self._neon_lock:
                 self._neon = None
+                self._neon_session_open = False
+                self._neon_paused = False
+            self.neonStateSig.emit()
             print(f"[!!] Neon start failed: {e}")
             self.neonNoticeSig.emit(
                 "Neon recording",
                 f"Phone recording did not start (CSV still recording).\n\n{e}",
             )
 
+    def _neon_pause_session(self, tag: str):
+        try:
+            with self._neon_lock:
+                recorder = self._neon
+            if recorder is None or not self._neon_session_open or self._neon_paused:
+                return
+            recorder.pause_recording(pause_event=NEON_EVENT_PAUSE)
+            with self._neon_lock:
+                self._neon_paused = True
+            self.neonStateSig.emit()
+            print(f"[Neon] Session paused; event {NEON_EVENT_PAUSE!r} ({tag})")
+        except Exception as e:
+            print(f"[!!] Neon pause failed: {e}")
+            self.neonNoticeSig.emit("Neon recording", f"Could not pause on phone.\n\n{e}")
+
+    def _neon_resume_session(self, tag: str):
+        try:
+            with self._neon_lock:
+                recorder = self._neon
+            if recorder is None or not self._neon_session_open or not self._neon_paused:
+                return
+            recorder.resume_recording(resume_event=NEON_EVENT_RESUME, warmup_sec=0)
+            with self._neon_lock:
+                self._neon_paused = False
+            self.neonStateSig.emit()
+            print(f"[Neon] Session resumed; event {NEON_EVENT_RESUME!r} ({tag})")
+        except Exception as e:
+            print(f"[!!] Neon resume failed: {e}")
+            self.neonNoticeSig.emit("Neon recording", f"Could not resume on phone.\n\n{e}")
+
     def _neon_stop_session(self, tag: str):
         try:
             with self._neon_lock:
                 recorder = self._neon
                 self._neon = None
+                was_open = self._neon_session_open
+                was_paused = self._neon_paused
+                self._neon_session_open = False
+                self._neon_paused = False
+            self.neonStateSig.emit()
             if recorder is None:
                 return
-            recorder.stop_recording(end_event=NEON_EVENT_END, save=True)
+            if was_open and not was_paused and recorder.is_recording:
+                recorder.stop_recording(end_event=NEON_EVENT_END, save=True)
+                print(f"[Neon] Session saved; event {NEON_EVENT_END!r} ({tag})")
+            else:
+                print(f"[Neon] Session closed after pause ({tag})")
             recorder.close()
-            print(f"[Neon] Session saved; event {NEON_EVENT_END!r} ({tag})")
         except Exception as e:
             print(f"[!!] Neon stop failed: {e}")
             self.neonNoticeSig.emit("Neon recording", f"Could not stop/save on phone.\n\n{e}")

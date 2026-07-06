@@ -42,11 +42,11 @@ Configure Polar, Neon, Varioport, and miniSim **before** starting `dashboard.py`
    2. Enable the phone hotspot (SSID: `Neon Phone`) in the phone’s settings.
    3. On the DLab PC, join Wi‑Fi network `Neon Phone`.
    4. Start **Neon Companion** on the phone (select wearer + workspace in the app).
-   5. When you run `python dashboard.py`, enter the **Companion IP** in the startup dialog (default prefilled from `DEFAULT_NEON_IP` in `neon_control.py`, e.g. `100.70.203.149`; same address shown in the Companion app). The main window opens after you confirm. **Start Recording** sends **`Neon Start`**, **`Neon Sync`** every 5 minutes, and **`Neon End`** on the phone. Set `NEON_RECORDING = False` in `dashboard.py` to skip the IP prompt and disable remote phone control.
+   5. When you run `python dashboard.py`, enter the **Companion IP** in the startup dialog (default prefilled from `DEFAULT_NEON_IP` in `neon_control.py`, e.g. `100.70.203.149`; same address shown in the Companion app). The main window opens after you confirm. **Start Recording** sends **`Neon Start`**, **`Neon Sync`** every 5 minutes, and **`Neon End`** on the phone. The dashboard also has **Pause Neon** and **Resume Neon** buttons: pause saves the current phone recording segment but keeps the Neon device connection alive; resume starts a new phone segment without stopping the rest of the dashboard. Set `NEON_RECORDING = False` in `dashboard.py` to skip the IP prompt and disable remote phone control.
    6. In **LabRecorder**, click **Update**. You should see:
       - `Neon Companion_Neon Gaze`
       - `Neon Companion_Neon Events`
-   7. **CLI (debug only)** - normal lab runs use dashboard Start/Stop, not these commands. Do not run `neon_control.py session` while the dashboard is controlling the phone.
+   7. **CLI (debug only)** - normal lab runs use dashboard Start/Stop, not these commands. Do not run `neon_control.py session` while the dashboard is controlling the phone. Pause/resume are available in the dashboard UI, not as standalone CLI commands.
       ```bash
       pip install pupil-labs-realtime-api
       python neon_control.py discover
@@ -99,7 +99,9 @@ Recommended order:
    1. Choose a CSV save folder (dialog title: **Select CSV Save Folder**; default opens `records/` if it exists).
    2. Enter participant ID (e.g. `P01`) and optionally session (e.g. `S01`) and drive/block — press Enter to skip optional fields. Files go under `<folder>/<participant>/` (and `<session>/` if provided).
    3. The Neon phone should start recording and send `**Neon Start**`; `**Neon Sync**` is sent every 5 minutes until you stop.
-5. When the session ends: click **Stop Recording** in the dashboard (sends `**Neon End**` and saves on the phone), then stop **LabRecorder**.
+5. If the participant needs a break from eye tracking, click **Pause Neon**. This saves the current Neon segment on the phone, keeps the dashboard and other sensors running, and changes the button state to allow **Resume Neon** later.
+6. When eye tracking resumes, click **Resume Neon**. A new Neon recording segment starts on the phone.
+7. When the session ends: click **Stop Recording** in the dashboard. If Neon is currently running, this sends `**Neon End**` and saves on the phone; if Neon is already paused, the dashboard just closes the Neon connection cleanly. Then stop **LabRecorder**.
 
 ---
 
@@ -109,7 +111,7 @@ Recommended order:
 2. Columns: `Time`, `unix`, `Event`, `gx`, `gy`, `ECG`, `GSR`, `FrameNum`.
   - `Time`: `YYYYMMDD HH:MM:SS.mmm` (DLab PC wall clock)
   - `unix`: Unix epoch seconds on the DLab PC
-  - `Event`: `gaze`, `ecg`, `gsr`, `FrameNum`, or Neon markers `**Neon Start**`, `**Neon Sync**`, `**Neon End**` (same names on the phone)
+  - `Event`: `gaze`, `ecg`, `gsr`, `FrameNum`, or Neon markers `**Neon Start**`, `**Neon Sync**`, `**Neon Pause**`, `**Neon Resume**`, `**Neon End**` (same names on the phone)
   - `SW_Angle` is published to LSL but **not** written to this CSV
 
 Example rows:
@@ -121,6 +123,8 @@ Time,unix,Event,gx,gy,ECG,GSR,FrameNum
 20260604 14:30:45.231,1749042645.231000,Neon Sync,,,,,
 20260604 14:30:45.240,1749042645.240000,gsr,,,,0.45,
 20260604 14:30:45.250,1749042645.250000,FrameNum,,,,,46096
+20260604 14:33:10.000,1749042790.000000,Neon Pause,,,,,
+20260604 14:34:05.000,1749042845.000000,Neon Resume,,,,,
 20260604 14:35:45.231,1749042945.231000,Neon Sync,,,,,
 20260604 14:40:00.100,1749043200.100000,Neon End,,,,,
 ```
@@ -156,7 +160,7 @@ python check_com3.py
 2. `minisim_relay.py` — miniSim UDP → LSL (imported by dashboard); `python minisim_relay.py` for LSL-only (**not** with dashboard on port 1230)
 3. `test_framenum.py` — test miniSim UDP / LSL without the full dashboard
 4. `test_varioport_parser.py` — offline checks for Varioport frame parsing in `gsr_worker.py`
-5. `neon_control.py` — Neon phone record/stop/events ([Pupil Real-Time API](https://pupil-labs.github.io/pl-realtime-api/dev/methods/simple/remote-control/))
+5. `neon_control.py` — Neon phone record/pause/resume/stop/events ([Pupil Real-Time API](https://pupil-labs.github.io/pl-realtime-api/dev/methods/simple/remote-control/))
 6. `check_com3.py` / `check_streams.py` — serial and LSL diagnostics
 
 ---
