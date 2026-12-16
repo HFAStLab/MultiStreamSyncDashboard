@@ -52,9 +52,14 @@ class CSVLogger:
         self.writer.writerow(["Time","Event","gx","gy","ECG","FrameNum"])
 
     def log(self, time_str, event, gx=None, gy=None, bpm=None, frame=None):
+        # removed repeat fsync calls, would hang gui thread
         self.writer.writerow([time_str, event, gx, gy, bpm, frame])
+
+    def flush(self):
         self.csv_file.flush()
-        os.fsync(self.csv_file.fileno())
 
     def close(self):
-        self.csv_file.close()
+        if not self.csv_file.closed:
+            self.csv_file.flush()
+            os.fsync(self.csv_file.fileno())
+            self.csv_file.close()

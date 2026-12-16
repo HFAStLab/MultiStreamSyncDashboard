@@ -11,8 +11,8 @@ for s in resolve_streams():
     print(f"Name: {s.name()}, Type: {s.type()}, Source ID: {s.source_id()}")
 
 class LSLWorker(QObject):
-    gazeSig  = pyqtSignal(float, float, float)    # ts, gx, gy
-    hrSig    = pyqtSignal(float, float)           # ts, bpm
+    gazeSig  = pyqtSignal(object)                 # [(ts, gx, gy), ...]
+    hrSig    = pyqtSignal(object)                 # [(ts, bpm), ...]
     frameSig = pyqtSignal(int)                    # frame #
  
     def __init__(self, parent=None):
@@ -43,12 +43,14 @@ class LSLWorker(QObject):
 
         while self._run:
             if gaze:
-                samp, ts = gaze.pull_sample(0.0)
-                if samp: self.gazeSig.emit(ts, *samp[:2])
+                samples, stamps = gaze.pull_chunk(timeout=0.0)
+                if samples:
+                    self.gazeSig.emit([(ts, s[0], s[1]) for s, ts in zip(samples, stamps)])
 
             if hr:
-                samp, ts = hr.pull_sample(0.0)
-                if samp: self.hrSig.emit(ts, samp[0])
+                samples, stamps = hr.pull_chunk(timeout=0.0)
+                if samples:
+                    self.hrSig.emit([(ts, s[0]) for s, ts in zip(samples, stamps)])
 
             # if frame:
             #     samp, _ = frame.pull_sample(0.0)
@@ -60,5 +62,5 @@ class LSLWorker(QObject):
             #          print(f"[DEBUG] FRAME: {samp[0]}")
             #          self.frameSig.emit(int(samp[0]))
 
-            time.sleep(0.002)
+            time.sleep(0.01)
 
