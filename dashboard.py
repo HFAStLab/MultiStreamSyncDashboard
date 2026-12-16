@@ -182,6 +182,34 @@ import pyqtgraph as pg
 import cv2
 from lsl_worker import LSLWorker
 
+
+class CameraWorker(QtCore.QThread):
+    frameReady = QtCore.pyqtSignal(QtGui.QImage)
+
+    def __init__(self, index=0, parent=None):
+        super().__init__(parent)
+        self._index = index
+        self._run = True
+
+    def run(self):
+        cam = cv2.VideoCapture(self._index)
+        while self._run:
+            ret, frame = cam.read()
+            if not ret:
+                self.msleep(50)
+                continue
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            img = QtGui.QImage(frame.data, frame.shape[1], frame.shape[0],
+                               frame.strides[0], QtGui.QImage.Format_RGB888)
+            # copy image before free
+            self.frameReady.emit(img.copy())
+        cam.release()
+
+    def stop(self):
+        self._run = False
+        self.wait(1000)
+
+
 class Dashboard(QtWidgets.QMainWindow):
     frameUpdateSig = QtCore.pyqtSignal(str)
 
@@ -213,6 +241,7 @@ class Dashboard(QtWidgets.QMainWindow):
             symbolBrush=pg.mkBrush("#fdd835")  # yellow
         )
         self.gaze_plot.addItem(self.gaze_curve)
+        self.gaze_plot.enableAutoRange()
 
         # If you want a legend, add this after:
         self.gaze_plot.addLegend()
@@ -287,11 +316,13 @@ class Dashboard(QtWidgets.QMainWindow):
         self.frameUpdateSig.connect(self._set_frame_label)
         threading.Thread(target=self._listen_for_frame, daemon=True).start()
 
-        self.cam = cv2.VideoCapture(0)
+        self.cam = CameraWorker(0)
+        self.cam.frameReady.connect(self._set_camera_image)
+        self.cam.start()
 
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update_dashboard)
-        self.timer.start(10)
+        self.timer.start(33)
 
         # — recording button bar —
         # btn_layout = QtWidgets.QHBoxLayout()
@@ -387,43 +418,48 @@ class Dashboard(QtWidgets.QMainWindow):
         plot.getAxis('bottom').setPen(pg.mkPen('#ffffff'))
         plot.addLegend()
 
-    def on_gaze(self, ts, gx, gy):
-        self.gaze_buffer.append((gx, gy))
-        self.insert_event_row(ts, "Gaze: gx vs gy")
+    def on_gaze(self, chunk):
+        time_str = self._now_str()
+        for _ts, gx, gy in chunk:
+            self.gaze_buffer.append((gx, gy))
+            self._log_sample(time_str, "Gaze: gx vs gy")
+        self.insert_event_row(time_str, "Gaze: gx vs gy")
 
-    def on_hr(self, ts, bpm):
-        self.bpm_buffer.append((ts, bpm))
-        self.insert_event_row(ts, "Heart rate")
+    def on_hr(self, chunk):
+        time_str = self._now_str()
+        for ts, bpm in chunk:
+            self.bpm_buffer.append((ts, bpm))
+            self._log_sample(time_str, "Heart rate")
+        self.insert_event_row(time_str, "Heart rate")
 
     def update_dashboard(self):
         if self.gaze_buffer:
             x = [g[0] for g in self.gaze_buffer]
             y = [g[1] for g in self.gaze_buffer]
             self.gaze_curve.setData(x, y)
-            self.gaze_plot.enableAutoRange()
 
         if self.bpm_buffer:
             self.bpm_curve.setData([i for i in range(len(self.bpm_buffer))], [b[1] for b in self.bpm_buffer])
 
-        ret, frame = self.cam.read()
-        if ret:
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            img = QtGui.QImage(frame.data, frame.shape[1], frame.shape[0],
-                            frame.strides[0], QtGui.QImage.Format_RGB888)
-            self.cam_label.setPixmap(QtGui.QPixmap.fromImage(img).scaled(
-                self.cam_label.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
+        if self.recording and self.logger:
+            self.logger.flush()
 
+    def _set_camera_image(self, img):
+        self.cam_label.setPixmap(QtGui.QPixmap.fromImage(img).scaled(
+            self.cam_label.size(), QtCore.Qt.KeepAspectRatio, QtCore.Qt.FastTransformation))
 
-    def insert_event_row(self, timestamp, message):
-        time_str = QtCore.QDateTime.currentDateTime().toString("HH:mm:ss")
+    @staticmethod
+    def _now_str():
+        return QtCore.QDateTime.currentDateTime().toString("HH:mm:ss")
+
+    def insert_event_row(self, time_str, message):
         self.event_table.insertRow(0)
         self.event_table.setItem(0, 0, QtWidgets.QTableWidgetItem(time_str))
         self.event_table.setItem(0, 1, QtWidgets.QTableWidgetItem(message))
         if self.event_table.rowCount() > 100:
             self.event_table.removeRow(100)
 
-
-
+    def _log_sample(self, time_str, message):
         if self.recording and self.logger:
             # pull latest buffered values
             gx    = self.gaze_buffer[-1][0] if self.gaze_buffer else ""
@@ -462,7 +498,9 @@ class Dashboard(QtWidgets.QMainWindow):
 
     def closeEvent(self, event):
         self.lsl.stop()
-        self.cam.release()
+        self.cam.stop()
+        if self.logger:
+            self.logger.close()
         event.accept()
 
 if __name__ == '__main__':
