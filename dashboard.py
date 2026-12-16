@@ -34,6 +34,37 @@ CAMERA_INDEX = None
 # Neon phone recording on Start/Stop (IP entered at dashboard startup when enabled).
 NEON_RECORDING = True
 
+
+class CameraWorker(QtCore.QThread):
+    frameReady = QtCore.pyqtSignal(QtGui.QImage)
+
+    def __init__(self, cap, parent=None):
+        super().__init__(parent)
+        self._cap = cap
+        self._run = True
+
+    def run(self):
+        while self._run:
+            ret, frame = self._cap.read()
+            if not ret:
+                self.msleep(50)
+                continue
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            img = QtGui.QImage(
+                frame.data,
+                frame.shape[1],
+                frame.shape[0],
+                frame.strides[0],
+                QtGui.QImage.Format_RGB888,
+            )
+            # copy image before free
+            self.frameReady.emit(img.copy())
+
+    def stop(self):
+        self._run = False
+        self.wait(1000)
+
+
 class Dashboard(QtWidgets.QMainWindow):
     frameUpdateSig = QtCore.pyqtSignal(str)
     frameRecordSig = QtCore.pyqtSignal(int, float)  # frame_num, timestamp
@@ -48,6 +79,7 @@ class Dashboard(QtWidgets.QMainWindow):
         self.current_frame = None
         self.current_gsr = None
         self._last_gsr_wall_ts = None
+        self._last_gaze_wall_ts = 0.0
         self._neon = None
         self._neon_ip = neon_ip.strip()
         self._neon_tag = ""
@@ -80,6 +112,7 @@ class Dashboard(QtWidgets.QMainWindow):
             symbolBrush=pg.mkBrush("#fdd835"),
         )
         self.gaze_plot.addItem(self.gaze_curve)
+        self.gaze_plot.enableAutoRange()
         self.gaze_plot.addLegend()
 
         self.ecg_plot = pg.PlotWidget(title="ECG")
@@ -114,6 +147,7 @@ class Dashboard(QtWidgets.QMainWindow):
         )
 
         self.cam = None  # optional USB webcam only
+        self.cam_worker = None
 
         self.event_table = QtWidgets.QTableWidget()
         self.event_table.setColumnCount(2)
@@ -194,12 +228,15 @@ class Dashboard(QtWidgets.QMainWindow):
             self.cam_label.setAlignment(QtCore.Qt.AlignCenter)
             self.cam_label.setStyleSheet("background-color: black; border: 2px solid #333;")
             camera_layout.insertWidget(1, self.cam_label, stretch=3)
+            self.cam_worker = CameraWorker(self.cam)
+            self.cam_worker.frameReady.connect(self._set_camera_image)
+            self.cam_worker.start()
         elif CAMERA_INDEX is not None:
             print("[camera] USB webcam not found; using Neon gaze panel only")
 
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update_dashboard)
-        self.timer.start(10)
+        self.timer.start(33)
 
         btn_layout = QtWidgets.QHBoxLayout()
         self.start_btn = QtWidgets.QPushButton("Start Recording")
@@ -481,11 +518,16 @@ class Dashboard(QtWidgets.QMainWindow):
         plot.getAxis("bottom").setPen(pg.mkPen("#ffffff"))
         plot.addLegend()
 
-    def on_gaze(self, ts, gx, gy):
-        self.gaze_buffer.append((gx, gy))
-        self.insert_event_row(ts, "Gaze: gx vs gy")
+    def on_gaze(self, chunk):
         # Neon Companion LSL timestamps are often not PC wall clock — use receive time
-        self._log_stream("gaze", ts=time.time(), gx=gx, gy=gy)
+        now = time.time()
+        last_ts = chunk[-1][0]
+        for ts, gx, gy in chunk:
+            self.gaze_buffer.append((gx, gy))
+            wall_ts = max(now - (last_ts - ts), self._last_gaze_wall_ts)
+            self._last_gaze_wall_ts = wall_ts
+            self._log_stream("gaze", ts=wall_ts, gx=gx, gy=gy)
+        self.insert_event_row(last_ts, "Gaze: gx vs gy")
         if self.status_label.isVisible():
             self.status_label.setText(
                 "Neon eye tracking (LSL)\n\n"
@@ -494,10 +536,11 @@ class Dashboard(QtWidgets.QMainWindow):
                 "Scene video is on the Neon phone."
             )
 
-    def on_hr(self, ts, ecg):
-        self.ecg_buffer.append((ts, ecg))
-        self.insert_event_row(ts, "Heart rate")
-        self._log_stream("ecg", ts=ts, from_lsl=True, ecg=ecg)
+    def on_hr(self, chunk):
+        for ts, ecg in chunk:
+            self.ecg_buffer.append((ts, ecg))
+            self._log_stream("ecg", ts=ts, from_lsl=True, ecg=ecg)
+        self.insert_event_row(chunk[-1][0], "Heart rate")
 
     def on_gsr(self, ts, value, counter):
         self.gsr_buffer.append((ts, value))
@@ -523,7 +566,6 @@ class Dashboard(QtWidgets.QMainWindow):
             x = [g[0] for g in self.gaze_buffer]
             y = [g[1] for g in self.gaze_buffer]
             self.gaze_curve.setData(x, y)
-            self.gaze_plot.enableAutoRange()
 
         if self.ecg_buffer:
             self.ecg_curve.setData(
@@ -537,28 +579,17 @@ class Dashboard(QtWidgets.QMainWindow):
                 [g[1] for g in self.gsr_buffer],
             )
 
-        cam = getattr(self, "cam", None)
-        cam_label = getattr(self, "cam_label", None)
-        if cam is None or cam_label is None or not cam.isOpened():
-            return
+        if self.recording and self.logger:
+            self.logger.flush()
 
-        ret, frame = cam.read()
-        if ret:
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            img = QtGui.QImage(
-                frame.data,
-                frame.shape[1],
-                frame.shape[0],
-                frame.strides[0],
-                QtGui.QImage.Format_RGB888,
+    def _set_camera_image(self, img):
+        self.cam_label.setPixmap(
+            QtGui.QPixmap.fromImage(img).scaled(
+                self.cam_label.size(),
+                QtCore.Qt.KeepAspectRatio,
+                QtCore.Qt.FastTransformation,
             )
-            cam_label.setPixmap(
-                QtGui.QPixmap.fromImage(img).scaled(
-                    cam_label.size(),
-                    QtCore.Qt.KeepAspectRatio,
-                    QtCore.Qt.SmoothTransformation,
-                )
-            )
+        )
 
     def insert_event_row(self, timestamp, message):
         time_str = format_wall_time(time.time())
@@ -617,6 +648,8 @@ class Dashboard(QtWidgets.QMainWindow):
         self.lsl.stop()
         self.gsr.stop()
         self.minisim.stop()
+        if self.cam_worker is not None:
+            self.cam_worker.stop()
         if self.cam is not None and self.cam.isOpened():
             self.cam.release()
         event.accept()

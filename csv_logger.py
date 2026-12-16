@@ -97,9 +97,8 @@ class CSVLogger:
         """Log one row; wall_ts = seconds on local wall clock (unix epoch)."""
         time_str = format_wall_time(wall_ts)
         unix_str = f"{wall_ts:.6f}"
+        # removed repeat fsync calls, would hang gui thread
         self.writer.writerow([time_str, unix_str, event, gx, gy, ecg, gsr, gsr_counter, frame])
-        self.csv_file.flush()
-        os.fsync(self.csv_file.fileno())
 
     def log_neon_event(self, event_name: str, wall_ts: float) -> None:
         """Log a row when Neon Companion receives an event (dashboard PC time)."""
@@ -108,8 +107,12 @@ class CSVLogger:
     def log(self, time_str, event, gx=None, gy=None, ecg=None, gsr=None, gsr_counter=None, frame=None):
         """Legacy API — prefer log_sample(wall_ts=...)."""
         self.writer.writerow([time_str, "", event, gx, gy, ecg, gsr, gsr_counter, frame])
+
+    def flush(self):
         self.csv_file.flush()
-        os.fsync(self.csv_file.fileno())
 
     def close(self):
-        self.csv_file.close()
+        if not self.csv_file.closed:
+            self.csv_file.flush()
+            os.fsync(self.csv_file.fileno())
+            self.csv_file.close()
