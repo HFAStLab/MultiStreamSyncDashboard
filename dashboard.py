@@ -47,6 +47,7 @@ class Dashboard(QtWidgets.QMainWindow):
         self.logger = None
         self.current_frame = None
         self.current_gsr = None
+        self._last_gsr_wall_ts = None
         self._neon = None
         self._neon_ip = neon_ip.strip()
         self._neon_tag = ""
@@ -498,10 +499,10 @@ class Dashboard(QtWidgets.QMainWindow):
         self.insert_event_row(ts, "Heart rate")
         self._log_stream("ecg", ts=ts, from_lsl=True, ecg=ecg)
 
-    def on_gsr(self, ts, value):
+    def on_gsr(self, ts, value, counter):
         self.gsr_buffer.append((ts, value))
         self.current_gsr = value
-        self._log_stream("gsr", ts=ts, gsr=value)
+        self._log_stream("gsr", ts=ts, gsr=value, gsr_counter=counter)
 
     def on_frame(self, frame_num, ts):
         self.current_frame = int(frame_num)
@@ -577,6 +578,7 @@ class Dashboard(QtWidgets.QMainWindow):
         gy="",
         ecg="",
         gsr="",
+        gsr_counter="",
         frame="",
     ):
         """One CSV row per sample; time = YYYYMMDD HH:MM:SS.mmm wall clock."""
@@ -588,7 +590,20 @@ class Dashboard(QtWidgets.QMainWindow):
             wall_ts = lsl_to_wall_time(ts)
         else:
             wall_ts = ts
-        self.logger.log_sample(event, wall_ts, gx=gx, gy=gy, ecg=ecg, gsr=gsr, frame=frame)
+        if event == "gsr":
+            if self._last_gsr_wall_ts is not None and wall_ts <= self._last_gsr_wall_ts:
+                wall_ts = self._last_gsr_wall_ts + 1e-6
+            self._last_gsr_wall_ts = wall_ts
+        self.logger.log_sample(
+            event,
+            wall_ts,
+            gx=gx,
+            gy=gy,
+            ecg=ecg,
+            gsr=gsr,
+            gsr_counter=gsr_counter,
+            frame=frame,
+        )
 
     def _set_frame_label(self, text):
         self.frame_label.setText(text)

@@ -327,7 +327,7 @@ def _is_access_denied(exc: BaseException) -> bool:
 
 
 class GSRWorker(QObject):
-    gsrSig = pyqtSignal(float, float)  # ts, uS
+    gsrSig = pyqtSignal(float, float, int)  # ts, uS, counter
     statusSig = pyqtSignal(str)
 
     def __init__(self, port=PORT, baud=BAUD, parent=None):
@@ -358,7 +358,7 @@ class GSRWorker(QObject):
             return
         ts = time.time()
         outlet.push_sample([gsr])
-        self.gsrSig.emit(ts, gsr)
+        self.gsrSig.emit(ts, gsr, int(frame.get("counter", -1)))
 
     def _loop(self):
         outlet = create_gsr_outlet()

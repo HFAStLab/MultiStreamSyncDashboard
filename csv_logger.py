@@ -80,7 +80,7 @@ class CSVLogger:
             ["# unix = Unix epoch seconds (PC wall clock at log time)"]
         )
         self.writer.writerow(
-            ["Time", "unix", "Event", "gx", "gy", "ECG", "GSR", "FrameNum"]
+            ["Time", "unix", "Event", "gx", "gy", "ECG", "GSR", "GSR_counter", "FrameNum"]
         )
 
     def log_sample(
@@ -91,12 +91,13 @@ class CSVLogger:
         gy="",
         ecg="",
         gsr="",
+        gsr_counter="",
         frame="",
     ):
         """Log one row; wall_ts = seconds on local wall clock (unix epoch)."""
         time_str = format_wall_time(wall_ts)
         unix_str = f"{wall_ts:.6f}"
-        self.writer.writerow([time_str, unix_str, event, gx, gy, ecg, gsr, frame])
+        self.writer.writerow([time_str, unix_str, event, gx, gy, ecg, gsr, gsr_counter, frame])
         self.csv_file.flush()
         os.fsync(self.csv_file.fileno())
 
@@ -104,9 +105,9 @@ class CSVLogger:
         """Log a row when Neon Companion receives an event (dashboard PC time)."""
         self.log_sample(event_name, wall_ts)
 
-    def log(self, time_str, event, gx=None, gy=None, ecg=None, gsr=None, frame=None):
+    def log(self, time_str, event, gx=None, gy=None, ecg=None, gsr=None, gsr_counter=None, frame=None):
         """Legacy API — prefer log_sample(wall_ts=...)."""
-        self.writer.writerow([time_str, "", event, gx, gy, ecg, gsr, frame])
+        self.writer.writerow([time_str, "", event, gx, gy, ecg, gsr, gsr_counter, frame])
         self.csv_file.flush()
         os.fsync(self.csv_file.fileno())
 
